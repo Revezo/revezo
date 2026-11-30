@@ -13,6 +13,7 @@ import {
   addDoc,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -370,5 +371,45 @@ describe('usuários', () => {
     await assertSucceeds(setDoc(doc(como('novo'), 'usuarios', 'novo'), { nome: 'Novo' }, { merge: true }));
     await assertFails(setDoc(doc(como('novo'), 'usuarios', 'morador'), { nome: 'Hackeado' }, { merge: true }));
     await assertSucceeds(getDoc(doc(como('novo'), 'usuarios', 'morador')));
+  });
+});
+
+describe('encerrar moradia', () => {
+  /** Mesmos documentos e mesma ordem que encerrarMoradia apaga. */
+  const tudoDaMoradia = (db) => [
+    doc(db, 'trocas', 'troca-1'),
+    doc(db, 'instancias_tarefa', 'inst-morador'),
+    doc(db, 'instancias_tarefa', 'inst-admin'),
+    doc(db, 'ciclos', 'ciclo-1'),
+    doc(db, 'tarefas', 'tarefa-1'),
+    doc(db, 'convites', CODIGO),
+    doc(db, 'moradias', MORADIA, 'membros', 'morador'),
+    doc(db, 'moradias', MORADIA),
+    doc(db, 'moradias', MORADIA, 'membros', 'admin'),
+  ];
+
+  test('admin apaga tudo num lote, com o próprio documento de membro por último', async () => {
+    const db = como('admin');
+    const lote = writeBatch(db);
+    tudoDaMoradia(db).forEach((ref) => lote.delete(ref));
+    await assertSucceeds(lote.commit());
+  });
+
+  test('morador não encerra a moradia', async () => {
+    const db = como('morador');
+    await assertFails(deleteDoc(doc(db, 'moradias', MORADIA)));
+    await assertFails(deleteDoc(doc(db, 'tarefas', 'tarefa-1')));
+  });
+
+  test('depois de encerrada, o ex-morador procura outra moradia e limpa a ativa', async () => {
+    const admin = como('admin');
+    const lote = writeBatch(admin);
+    tudoDaMoradia(admin).forEach((ref) => lote.delete(ref));
+    await lote.commit();
+
+    const db = como('morador');
+    await assertSucceeds(getDoc(doc(db, 'moradias', MORADIA, 'membros', 'morador')));
+    await assertSucceeds(getDocs(query(collection(db, 'moradias'), where('membrosIds', 'array-contains', 'morador'))));
+    await assertSucceeds(setDoc(doc(db, 'usuarios', 'morador'), { moradiaId: null }, { merge: true }));
   });
 });

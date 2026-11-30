@@ -190,7 +190,7 @@ export default function PerfilScreen() {
 
             <Pressable
               style={({ pressed }) => [styles.danger, pressed && styles.pressionada]}
-              onPress={() => avisarEmBreve('Encerrar moradia')}
+              onPress={() => router.push('/encerrar-moradia')}
               accessibilityRole="button"
               accessibilityLabel="Encerrar moradia"
             >
