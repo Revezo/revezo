@@ -103,6 +103,23 @@ export function proximoSorteioElegivel(
   return proximoSorteio(limite);
 }
 
+const NOMES_DOS_DIAS = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+];
+
+/** Ex.: "Segunda-feira, às 08h" (ou "08h30" quando há minutos). */
+export function descreverDiaDoSorteio(sorteio: Date): string {
+  const hora = String(sorteio.getHours()).padStart(2, '0');
+  const min = String(sorteio.getMinutes()).padStart(2, '0');
+  return `${NOMES_DOS_DIAS[sorteio.getDay()]}, às ${hora}h${min !== '00' ? min : ''}`;
+}
+
 export function descreverFrequencia(frequencia: Frequencia): string {
   switch (frequencia.tipo) {
     case 'diaria': {

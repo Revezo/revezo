@@ -17,7 +17,14 @@ export function voltarParaPerfil() {
   else router.dismissTo('/perfil');
 }
 
-export function TelaSecundaria({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+interface TelaSecundariaProps {
+  titulo: string;
+  children: React.ReactNode;
+  /** Fica fixo embaixo, fora da rolagem (ex.: o botão principal da tela). */
+  rodape?: React.ReactNode;
+}
+
+export function TelaSecundaria({ titulo, children, rodape }: TelaSecundariaProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -25,7 +32,7 @@ export function TelaSecundaria({ titulo, children }: { titulo: string; children:
       <ScrollView
         contentContainerStyle={[
           styles.conteudo,
-          { paddingTop: Math.max(48, insets.top + 12), paddingBottom: insets.bottom + 40 },
+          { paddingTop: Math.max(48, insets.top + 12), paddingBottom: rodape ? 24 : insets.bottom + 40 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -54,6 +61,8 @@ export function TelaSecundaria({ titulo, children }: { titulo: string; children:
 
         {children}
       </ScrollView>
+
+      {rodape && <View style={[styles.rodape, { paddingBottom: insets.bottom + 20 }]}>{rodape}</View>}
     </View>
   );
 }
@@ -100,5 +109,10 @@ const styles = StyleSheet.create({
   },
   espacador: {
     width: 40,
+  },
+  rodape: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: colors.background,
   },
 });

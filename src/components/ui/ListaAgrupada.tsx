@@ -52,6 +52,8 @@ interface LinhaProps {
   destaque?: string;
   /** Valor atual exibido antes da seta (ex.: "Segunda"). */
   valor?: string;
+  /** Qualquer outro elemento antes da seta (ex.: os pontos de peso de uma tarefa). */
+  acessorio?: React.ReactNode;
   /** Troca a seta por um interruptor. */
   interruptor?: { ligado: boolean; aoMudar: (ligado: boolean) => void };
   /** Título em vermelho, para ações destrutivas. */
@@ -69,6 +71,7 @@ export function Linha({
   primeira,
   destaque,
   valor,
+  acessorio,
   interruptor,
   perigo,
   desabilitada,
@@ -87,6 +90,7 @@ export function Linha({
         </View>
       )}
       {!!valor && <Text style={styles.valor}>{valor}</Text>}
+      {acessorio}
     </>
   );
 
