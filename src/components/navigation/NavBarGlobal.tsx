@@ -16,6 +16,7 @@ const ABA_POR_ROTA: Record<string, BottomNavTab> = {
   '/': 'home',
   '/ciclo': 'ciclo',
   '/trocas': 'trocas',
+  '/ranking': 'ranking',
   '/perfil': 'perfil',
 };
 

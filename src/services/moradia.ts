@@ -138,6 +138,7 @@ export async function criarMoradiaComoAdmin(
     papel: 'admin',
     apelido: apelidoInformado,
     email: usuario.email ?? null,
+    pontosAcumulados: 0,
     entrouEm: serverTimestamp(),
   });
 
@@ -208,13 +209,19 @@ export async function entrarMoradiaComCodigo(
     membrosIds: arrayUnion(usuario.uid),
   });
 
-  // 2. Registra o membro na subcoleção de membros
+  // 2. Registra o membro na subcoleção de membros (preserva pontos caso já tenha feito parte)
+  const membroRef = doc(db, 'moradias', moradiaId, 'membros', usuario.uid);
+  const membroExistente = await getDoc(membroRef);
+  const jaTemPontosNaMoradia =
+    membroExistente.exists() && typeof membroExistente.data().pontosAcumulados === 'number';
+
   await setDoc(
-    doc(db, 'moradias', moradiaId, 'membros', usuario.uid),
+    membroRef,
     {
       papel,
       apelido: apelidoInformado,
       email: usuario.email ?? null,
+      ...(jaTemPontosNaMoradia ? {} : { pontosAcumulados: 0 }),
       entrouEm: serverTimestamp(),
     },
     { merge: true },

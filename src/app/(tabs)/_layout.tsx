@@ -16,6 +16,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" />
       <Tabs.Screen name="ciclo" />
       <Tabs.Screen name="trocas" />
+      <Tabs.Screen name="ranking" />
       <Tabs.Screen name="perfil" />
     </Tabs>
   );
