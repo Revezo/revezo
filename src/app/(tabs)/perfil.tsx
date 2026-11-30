@@ -152,6 +152,7 @@ export default function PerfilScreen() {
                 tom="blue"
                 titulo="Gestão de tarefas"
                 subtitulo="Cadastrar, editar e remover tarefas"
+                onPress={() => router.push('/gestao-tarefas')}
               />
               <Linha
                 icone="users"

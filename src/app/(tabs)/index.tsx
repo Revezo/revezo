@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -23,6 +24,7 @@ import { excluirTarefa, listarTarefas } from '@/services/tarefas';
 import {
   DIAS_SEMANA,
   Tarefa,
+  descreverDiaDoSorteio,
   descreverFrequencia,
   proximoSorteio,
 } from '@/types/tarefa';
@@ -92,38 +94,10 @@ export default function HomeScreen() {
     const dias = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     const diasRestantesTexto = dias === 1 ? '1 dia' : `${dias} dias`;
 
-    const DIAS_NOMES = [
-      'Domingo',
-      'Segunda-feira',
-      'Terça-feira',
-      'Quarta-feira',
-      'Quinta-feira',
-      'Sexta-feira',
-      'Sábado',
-    ];
-    const diaNome = DIAS_NOMES[sorteio.getDay()];
-    const hora = String(sorteio.getHours()).padStart(2, '0');
-    const min = String(sorteio.getMinutes()).padStart(2, '0');
-    const sorteioSubtitulo = `${diaNome}, às ${hora}h${min !== '00' ? min : ''}`;
+    const sorteioSubtitulo = descreverDiaDoSorteio(sorteio);
 
     return { diasRestantesTexto, sorteioSubtitulo };
   }, []);
-
-  // Metadados visuais de cada tarefa (ícone e tom de cor)
-  const getMeta = (t: Tarefa) => {
-    const n = t.nome.toLowerCase();
-    if (n.includes('louça') || n.includes('lavar') || n.includes('água') || n.includes('agua')) {
-      return { icon: 'droplet' as const, tone: 'blue' as const };
-    }
-    if (n.includes('lixo') || n.includes('descarte') || n.includes('recicl')) {
-      return { icon: 'trash' as const, tone: 'green' as const };
-    }
-    if (n.includes('banheiro') || n.includes('limp') || n.includes('faxina') ||
-     n.includes('quarto') || n.includes('sala')) {
-      return { icon: 'sparkle' as const, tone: 'violet' as const };
-    }
-    return { icon: 'check' as const, tone: 'blue' as const };
-  };
 
   // Agrupamento de tarefas por dia
   const tarefasPorDia = useMemo(() => {
@@ -394,7 +368,7 @@ export default function HomeScreen() {
                   const concluida = isTarefaConcluida(tarefa);
                   const necessarias = getFotosNecessarias(tarefa);
                   const concluidasFotos = getFotosConcluidas(tarefa);
-                  const meta = getMeta(tarefa);
+                  const meta = visualDaTarefa(tarefa.nome);
 
                   const tileBg =
                     meta.tone === 'blue'
@@ -537,18 +511,6 @@ export default function HomeScreen() {
               </View>
             </View>
           ))
-        )}
-
-        {/* Botão de cadastrar tarefa para administradores */}
-        {admin && totalTarefas > 0 && (
-          <TouchableOpacity
-            style={styles.btnCadastrar}
-            activeOpacity={0.85}
-            onPress={() => router.push('/nova-tarefa')}
-          >
-            <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-            <Text style={styles.btnCadastrarTexto}>Cadastrar nova tarefa</Text>
-          </TouchableOpacity>
         )}
       </ScrollView>
     </View>
@@ -982,28 +944,6 @@ const styles = StyleSheet.create({
   btnCriarVazioTexto: {
     fontFamily: 'Manrope-Bold',
     fontSize: 14,
-    color: '#FFFFFF',
-  },
-
-  // Botão Cadastrar Nova Tarefa (Admin)
-  btnCadastrar: {
-    marginTop: 20,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.20,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  btnCadastrarTexto: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 15,
     color: '#FFFFFF',
   },
 

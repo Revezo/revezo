@@ -1,6 +1,6 @@
 import { Header } from '@/components/ui/Header';
 import { colors } from '@/constants/theme';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { auth } from '../firebaseConfig';
 import { PerfilUsuario, carregarPerfil, ehAdministrador } from '../services/moradia';
-import { cadastrarTarefa } from '../services/tarefas';
+import { atualizarTarefa, buscarTarefaPorId, cadastrarTarefa, excluirTarefa } from '../services/tarefas';
 import {
   DIAS_SEMANA,
   DadosNovaTarefa,
@@ -26,6 +26,7 @@ import {
   PESO_MAXIMO,
   PESO_MINIMO,
   ROTULOS_PESO,
+  Tarefa,
   descreverFrequencia,
   formatarDataHora,
   paraInteiro,
@@ -42,7 +43,11 @@ const TIPOS: { valor: FrequenciaTipo; rotulo: string }[] = [
 
 const PESOS = Array.from({ length: PESO_MAXIMO - PESO_MINIMO + 1 }, (_, i) => PESO_MINIMO + i);
 
+/** Cadastro de tarefa; com o parâmetro `id`, a mesma tela edita uma tarefa existente. */
 export default function NovaTarefaScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editando = !!id;
+
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -57,6 +62,25 @@ export default function NovaTarefaScreen() {
   const [prazoDias, setPrazoDias] = useState('3');
   const [usarJanela, setUsarJanela] = useState(false);
   const [janelaHoras, setJanelaHoras] = useState('24');
+  const [removendo, setRemovendo] = useState(false);
+
+  /** Preenche o formulário com os dados da tarefa que está sendo editada. */
+  const preencher = (tarefa: Tarefa) => {
+    setNome(tarefa.nome);
+    setTipo(tarefa.frequencia.tipo);
+    if (tarefa.frequencia.tipo === 'diaria') {
+      setVezesPorDia(String(tarefa.frequencia.parametros.vezesPorDia));
+    } else if (tarefa.frequencia.tipo === 'semanal') {
+      setDiasSemana(tarefa.frequencia.parametros.diasSemana);
+    } else {
+      setDiaDoMes(String(tarefa.frequencia.parametros.diaDoMes));
+    }
+    setPeso(tarefa.pesoDificuldade);
+    setUsarPrazo(tarefa.prazoConclusaoDias !== null);
+    if (tarefa.prazoConclusaoDias !== null) setPrazoDias(String(tarefa.prazoConclusaoDias));
+    setUsarJanela(tarefa.janelaAntecedenciaHoras !== null);
+    if (tarefa.janelaAntecedenciaHoras !== null) setJanelaHoras(String(tarefa.janelaAntecedenciaHoras));
+  };
 
   useEffect(() => {
     let montado = true;
@@ -71,6 +95,17 @@ export default function NovaTarefaScreen() {
       try {
         const perfilCarregado = await carregarPerfil(usuario);
         if (montado) setPerfil(perfilCarregado);
+
+        if (id) {
+          const tarefa = await buscarTarefaPorId(id);
+          if (!montado) return;
+          if (tarefa && tarefa.moradiaId === perfilCarregado?.moradiaId) {
+            preencher(tarefa);
+          } else {
+            Alert.alert('Tarefa não encontrada', 'Ela pode ter sido removida.');
+            router.back();
+          }
+        }
       } catch {
         if (montado) setPerfil(null);
       } finally {
@@ -83,7 +118,7 @@ export default function NovaTarefaScreen() {
     return () => {
       montado = false;
     };
-  }, []);
+  }, [id]);
 
   const dados = useMemo<DadosNovaTarefa>(() => {
     let frequencia: Frequencia;
@@ -121,19 +156,53 @@ export default function NovaTarefaScreen() {
 
     setSalvando(true);
     try {
+      if (editando) {
+        await atualizarTarefa(perfil, id, dados);
+        router.back();
+        Alert.alert('Tarefa atualizada', 'As mudanças valem a partir do próximo sorteio.');
+        return;
+      }
+
       const confirmacao = await cadastrarTarefa(perfil, dados);
-      // Volta para a lista assim que salva; o alerta é só um aviso, não uma etapa obrigatória.
-      router.replace('/');
+      // Volta para a tela de onde veio (Home ou Gestão de tarefas); o alerta é só um aviso.
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
       Alert.alert(
         'Tarefa cadastrada',
         `"${confirmacao.nome}" entra no sorteio semanal de ${formatarDataHora(confirmacao.proximoSorteio)}.`,
       );
     } catch (erro: any) {
-      Alert.alert('Não foi possível cadastrar', erro.message);
+      Alert.alert(editando ? 'Não foi possível salvar' : 'Não foi possível cadastrar', erro.message);
     } finally {
       setSalvando(false);
     }
   };
+
+  const confirmarRemocao = () => {
+    if (!id) return;
+    Alert.alert('Remover tarefa', `"${nome.trim()}" deixa de entrar nos próximos sorteios.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover',
+        style: 'destructive',
+        onPress: async () => {
+          setRemovendo(true);
+          try {
+            await excluirTarefa(perfil, id);
+            router.back();
+          } catch (erro: any) {
+            Alert.alert('Não foi possível remover', erro.message);
+          } finally {
+            setRemovendo(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const textoDoBotao = editando
+    ? (salvando ? 'Salvando...' : 'Salvar alterações')
+    : (salvando ? 'Cadastrando...' : 'Cadastrar tarefa');
 
   if (carregando) {
     return (
@@ -169,7 +238,7 @@ export default function NovaTarefaScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Header title="Nova Tarefa" />
+        <Header title={editando ? 'Editar Tarefa' : 'Nova Tarefa'} />
 
         <ScrollView contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
           <View style={styles.bloco}>
@@ -337,8 +406,18 @@ export default function NovaTarefaScreen() {
             onPress={salvar}
             disabled={salvando || erros.length > 0}
           >
-            <Text style={styles.botaoTexto}>{salvando ? 'Cadastrando...' : 'Cadastrar tarefa'}</Text>
+            <Text style={styles.botaoTexto}>{textoDoBotao}</Text>
           </TouchableOpacity>
+
+          {editando && (
+            <TouchableOpacity
+              style={styles.botaoRemover}
+              onPress={confirmarRemocao}
+              disabled={removendo || salvando}
+            >
+              <Text style={styles.botaoRemoverTexto}>{removendo ? 'Removendo...' : 'Remover tarefa'}</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -435,6 +514,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   botaoSecundarioTexto: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+  botaoRemover: { marginTop: 12, paddingVertical: 13, alignItems: 'center' },
+  botaoRemoverTexto: { color: colors.coralFg, fontSize: 15, fontWeight: '600' },
   aviso: { margin: 20, backgroundColor: colors.inputBackground, borderRadius: 12, padding: 20 },
   avisoTitulo: { fontSize: 17, fontWeight: '700', color: colors.textDark, marginBottom: 8 },
   avisoTexto: { fontSize: 14, color: colors.textGray, lineHeight: 20 },
