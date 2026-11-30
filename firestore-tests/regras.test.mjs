@@ -1,0 +1,339 @@
+/**
+ * Testes das regras do Firestore (firestore.rules) no emulador.
+ * Cada teste faz as mesmas leituras e gravações que o app faz em um fluxo.
+ *
+ * Rodar: npm run test:rules
+ */
+
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, test } from 'node:test';
+
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  addDoc,
+  arrayUnion,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+
+const MORADIA = 'moradia-1';
+const CODIGO = 'MOR-AAAA';
+
+let ambiente;
+
+/** Firestore de um usuário logado (uid) ou de alguém sem login (null). */
+const como = (uid) => (uid ? ambiente.authenticatedContext(uid) : ambiente.unauthenticatedContext()).firestore();
+
+before(async () => {
+  ambiente = await initializeTestEnvironment({
+    projectId: 'demo-revezo',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+
+after(async () => {
+  await ambiente.cleanup();
+});
+
+// Moradia com um admin e um morador, uma tarefa, um ciclo, duas instâncias e uma troca pendente
+beforeEach(async () => {
+  await ambiente.clearFirestore();
+  await ambiente.withSecurityRulesDisabled(async (contexto) => {
+    const db = contexto.firestore();
+    await setDoc(doc(db, 'moradias', MORADIA), {
+      nome: 'Apartamento 302',
+      codigoConvite: CODIGO,
+      criadaPor: 'admin',
+      membrosIds: ['admin', 'morador'],
+    });
+    await setDoc(doc(db, 'moradias', MORADIA, 'membros', 'admin'), { papel: 'admin', pontosAcumulados: 0 });
+    await setDoc(doc(db, 'moradias', MORADIA, 'membros', 'morador'), { papel: 'morador', pontosAcumulados: 0 });
+    await setDoc(doc(db, 'convites', CODIGO), { moradiaId: MORADIA, criadaPor: 'admin' });
+    await setDoc(doc(db, 'usuarios', 'morador'), { nome: 'Morador', moradiaId: MORADIA });
+    await setDoc(doc(db, 'tarefas', 'tarefa-1'), { moradiaId: MORADIA, nome: 'Lavar louças', pesoDificuldade: 3 });
+    await setDoc(doc(db, 'ciclos', 'ciclo-1'), { moradiaId: MORADIA, mes: 10, ano: 2026, numeroCiclo: 1, status: 'futuro' });
+    await setDoc(doc(db, 'instancias_tarefa', 'inst-morador'), {
+      moradiaId: MORADIA, cicloId: 'ciclo-1', usuarioId: 'morador', usuarioNome: 'Morador', status: 'pendente', fotos: [],
+    });
+    await setDoc(doc(db, 'instancias_tarefa', 'inst-admin'), {
+      moradiaId: MORADIA, cicloId: 'ciclo-1', usuarioId: 'admin', usuarioNome: 'Admin', status: 'pendente', fotos: [],
+    });
+    await setDoc(doc(db, 'trocas', 'troca-1'), {
+      moradiaId: MORADIA,
+      proponenteId: 'admin', proponenteNome: 'Admin', instanciaOrigemId: 'inst-admin',
+      destinatarioId: 'morador', destinatarioNome: 'Morador', instanciaSolicitadaId: 'inst-morador',
+      status: 'pendente',
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('criar moradia', () => {
+  test('quem cria vira admin e registra o convite', async () => {
+    const db = como('novo');
+    const codigo = 'MOR-NOVO';
+    await assertSucceeds(getDoc(doc(db, 'convites', codigo))); // checagem de código repetido
+    const ref = await assertSucceeds(
+      addDoc(collection(db, 'moradias'), {
+        nome: 'Casa nova', codigoConvite: codigo, criadaPor: 'novo', criadaEm: serverTimestamp(), membrosIds: ['novo'],
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(db, 'moradias', ref.id, 'membros', 'novo'), { papel: 'admin', apelido: '', pontosAcumulados: 0 }),
+    );
+    await assertSucceeds(setDoc(doc(db, 'convites', codigo), { moradiaId: ref.id, criadaPor: 'novo' }));
+    await assertSucceeds(setDoc(doc(db, 'usuarios', 'novo'), { moradiaId: ref.id, papel: 'admin' }, { merge: true }));
+  });
+
+  test('não cria moradia em nome de outra pessoa', async () => {
+    await assertFails(
+      addDoc(collection(como('novo'), 'moradias'), { nome: 'X', criadaPor: 'outro', membrosIds: ['outro'] }),
+    );
+  });
+
+  test('não registra convite para moradia de outra pessoa', async () => {
+    await assertFails(setDoc(doc(como('novo'), 'convites', CODIGO), { moradiaId: MORADIA, criadaPor: 'novo' }));
+  });
+});
+
+describe('entrar por código', () => {
+  test('quem tem o código entra como morador', async () => {
+    const db = como('novo');
+    const convite = await assertSucceeds(getDoc(doc(db, 'convites', CODIGO)));
+    const moradiaId = convite.data().moradiaId;
+    const membroRef = doc(db, 'moradias', moradiaId, 'membros', 'novo');
+    await assertSucceeds(getDoc(membroRef)); // ainda não existe
+    await assertSucceeds(
+      setDoc(membroRef, { papel: 'morador', apelido: '', codigoConvite: CODIGO, pontosAcumulados: 0 }, { merge: true }),
+    );
+    await assertSucceeds(updateDoc(doc(db, 'moradias', moradiaId), { membrosIds: arrayUnion('novo') }));
+    await assertSucceeds(getDoc(doc(db, 'moradias', moradiaId)));
+  });
+
+  test('código errado não entra', async () => {
+    await assertFails(
+      setDoc(doc(como('novo'), 'moradias', MORADIA, 'membros', 'novo'), { papel: 'morador', codigoConvite: 'MOR-ZZZZ' }),
+    );
+  });
+
+  test('com o código não entra como admin', async () => {
+    await assertFails(
+      setDoc(doc(como('novo'), 'moradias', MORADIA, 'membros', 'novo'), { papel: 'admin', codigoConvite: CODIGO }),
+    );
+  });
+
+  test('não se coloca em membrosIds sem ser membro', async () => {
+    await assertFails(updateDoc(doc(como('novo'), 'moradias', MORADIA), { membrosIds: arrayUnion('novo') }));
+  });
+
+  test('membro não acrescenta outra pessoa em membrosIds', async () => {
+    await assertFails(updateDoc(doc(como('morador'), 'moradias', MORADIA), { membrosIds: arrayUnion('amigo') }));
+  });
+
+  test('ninguém lista moradias pelo código nem lista convites', async () => {
+    const db = como('novo');
+    await assertFails(getDocs(query(collection(db, 'moradias'), where('codigoConvite', '==', CODIGO))));
+    await assertFails(getDocs(collection(db, 'convites')));
+  });
+
+  test('sem login não lê convite', async () => {
+    await assertFails(getDoc(doc(como(null), 'convites', CODIGO)));
+  });
+});
+
+describe('minhas moradias', () => {
+  test('lista as moradias em que o usuário está', async () => {
+    const db = como('morador');
+    const consulta = query(collection(db, 'moradias'), where('membrosIds', 'array-contains', 'morador'));
+    await assertSucceeds(getDocs(consulta));
+  });
+
+  test('não lista todas as moradias', async () => {
+    await assertFails(getDocs(collection(como('morador'), 'moradias')));
+  });
+
+  test('quem não é membro não lê a moradia', async () => {
+    await assertFails(getDoc(doc(como('estranho'), 'moradias', MORADIA)));
+  });
+});
+
+describe('documento de membro', () => {
+  const meu = (uid) => doc(como(uid), 'moradias', MORADIA, 'membros', uid);
+
+  test('morador muda o próprio apelido, pontos e melhor posição', async () => {
+    await assertSucceeds(setDoc(meu('morador'), { apelido: 'Mor' }, { merge: true }));
+    await assertSucceeds(setDoc(meu('morador'), { pontosAcumulados: 5, atualizadoEm: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(setDoc(meu('morador'), { melhorPosicao: 1 }, { merge: true }));
+  });
+
+  test('morador não vira admin', async () => {
+    await assertFails(updateDoc(meu('morador'), { papel: 'admin' }));
+  });
+
+  test('morador não sai do sorteio sozinho', async () => {
+    await assertFails(updateDoc(meu('morador'), { participaDoSorteio: false }));
+  });
+
+  test('morador não mexe no documento de outro', async () => {
+    const db = como('morador');
+    await assertFails(updateDoc(doc(db, 'moradias', MORADIA, 'membros', 'admin'), { apelido: 'x' }));
+  });
+
+  test('admin muda quem participa do sorteio', async () => {
+    const db = como('admin');
+    const lote = writeBatch(db);
+    lote.update(doc(db, 'moradias', MORADIA, 'membros', 'morador'), { participaDoSorteio: false });
+    await assertSucceeds(lote.commit());
+  });
+
+  test('membro lista os moradores; estranho não', async () => {
+    await assertSucceeds(getDocs(collection(como('morador'), 'moradias', MORADIA, 'membros')));
+    await assertFails(getDocs(collection(como('estranho'), 'moradias', MORADIA, 'membros')));
+  });
+});
+
+describe('tarefas', () => {
+  const daMoradia = (db) => query(collection(db, 'tarefas'), where('moradiaId', '==', MORADIA));
+
+  test('membro lista as tarefas da moradia; estranho não', async () => {
+    await assertSucceeds(getDocs(daMoradia(como('morador'))));
+    await assertFails(getDocs(daMoradia(como('estranho'))));
+  });
+
+  test('só o admin cadastra, edita e remove', async () => {
+    await assertFails(addDoc(collection(como('morador'), 'tarefas'), { moradiaId: MORADIA, nome: 'X' }));
+    await assertFails(updateDoc(doc(como('morador'), 'tarefas', 'tarefa-1'), { nome: 'Outro nome' }));
+    await assertSucceeds(addDoc(collection(como('admin'), 'tarefas'), { moradiaId: MORADIA, nome: 'X' }));
+    await assertSucceeds(updateDoc(doc(como('admin'), 'tarefas', 'tarefa-1'), { nome: 'Outro nome' }));
+  });
+
+  test('morador registra conclusão e fotos', async () => {
+    await assertSucceeds(
+      updateDoc(doc(como('morador'), 'tarefas', 'tarefa-1'), {
+        status: 'concluida', concluidaEm: serverTimestamp(), fotos: ['a'],
+      }),
+    );
+  });
+});
+
+describe('ciclos', () => {
+  const daMoradia = (db) => query(collection(db, 'ciclos'), where('moradiaId', '==', MORADIA));
+
+  test('membro lista e atualiza só o status', async () => {
+    const db = como('morador');
+    await assertSucceeds(getDocs(daMoradia(db)));
+    await assertSucceeds(updateDoc(doc(db, 'ciclos', 'ciclo-1'), { status: 'ativo' }));
+    await assertFails(updateDoc(doc(db, 'ciclos', 'ciclo-1'), { numeroCiclo: 9 }));
+  });
+
+  test('só o admin cria ciclos e instâncias (motor de rotação)', async () => {
+    await assertFails(addDoc(collection(como('morador'), 'ciclos'), { moradiaId: MORADIA }));
+    const db = como('admin');
+    const lote = writeBatch(db);
+    lote.set(doc(collection(db, 'ciclos')), { moradiaId: MORADIA, status: 'futuro' });
+    lote.set(doc(collection(db, 'instancias_tarefa')), { moradiaId: MORADIA, usuarioId: 'morador' });
+    await assertSucceeds(lote.commit());
+  });
+
+  test('estranho não lê', async () => {
+    await assertFails(getDocs(daMoradia(como('estranho'))));
+  });
+});
+
+describe('instâncias de tarefa', () => {
+  test('membro consulta por moradia + ciclo e por moradia + usuário', async () => {
+    const db = como('morador');
+    const instancias = collection(db, 'instancias_tarefa');
+    await assertSucceeds(getDocs(query(instancias, where('moradiaId', '==', MORADIA), where('cicloId', '==', 'ciclo-1'))));
+    await assertSucceeds(getDocs(query(instancias, where('moradiaId', '==', MORADIA), where('usuarioId', '==', 'morador'))));
+  });
+
+  test('consulta só por ciclo é negada (precisa do filtro de moradia)', async () => {
+    const db = como('morador');
+    await assertFails(getDocs(query(collection(db, 'instancias_tarefa'), where('cicloId', '==', 'ciclo-1'))));
+  });
+
+  test('responsável conclui a própria tarefa', async () => {
+    await assertSucceeds(
+      updateDoc(doc(como('morador'), 'instancias_tarefa', 'inst-morador'), {
+        status: 'concluida', concluidaEm: serverTimestamp(), fotos: ['a'],
+      }),
+    );
+  });
+
+  test('não conclui a tarefa de outro', async () => {
+    await assertFails(updateDoc(doc(como('morador'), 'instancias_tarefa', 'inst-admin'), { status: 'concluida' }));
+  });
+
+  test('responsável não passa a própria tarefa para outro sem troca', async () => {
+    await assertFails(
+      updateDoc(doc(como('morador'), 'instancias_tarefa', 'inst-morador'), { usuarioId: 'admin', usuarioNome: 'Admin' }),
+    );
+  });
+});
+
+describe('trocas', () => {
+  test('destinatário aceita a troca (mesma transação do app)', async () => {
+    const db = como('morador');
+    await assertSucceeds(
+      runTransaction(db, async (transacao) => {
+        const trocaRef = doc(db, 'trocas', 'troca-1');
+        const origemRef = doc(db, 'instancias_tarefa', 'inst-admin');
+        const solicitadaRef = doc(db, 'instancias_tarefa', 'inst-morador');
+        await transacao.get(trocaRef);
+        await transacao.get(origemRef);
+        await transacao.get(solicitadaRef);
+        transacao.update(origemRef, { usuarioId: 'morador', usuarioNome: 'Morador', ultimaTrocaId: 'troca-1' });
+        transacao.update(solicitadaRef, { usuarioId: 'admin', usuarioNome: 'Admin', ultimaTrocaId: 'troca-1' });
+        transacao.update(trocaRef, { status: 'aceita', respondidaEm: serverTimestamp() });
+      }),
+    );
+  });
+
+  test('quem não é o destinatário não usa a troca para pegar tarefa', async () => {
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await setDoc(doc(contexto.firestore(), 'moradias', MORADIA, 'membros', 'terceiro'), { papel: 'morador' });
+    });
+    await assertFails(
+      updateDoc(doc(como('terceiro'), 'instancias_tarefa', 'inst-admin'), {
+        usuarioId: 'terceiro', usuarioNome: 'T', ultimaTrocaId: 'troca-1',
+      }),
+    );
+  });
+
+  test('morador propõe troca em nome próprio', async () => {
+    const db = como('morador');
+    await assertSucceeds(
+      addDoc(collection(db, 'trocas'), { moradiaId: MORADIA, proponenteId: 'morador', destinatarioId: 'admin', status: 'pendente' }),
+    );
+    await assertFails(
+      addDoc(collection(db, 'trocas'), { moradiaId: MORADIA, proponenteId: 'admin', destinatarioId: 'morador', status: 'pendente' }),
+    );
+  });
+
+  test('consultas de trocas do usuário', async () => {
+    const db = como('morador');
+    const trocas = collection(db, 'trocas');
+    await assertSucceeds(getDocs(query(trocas, where('moradiaId', '==', MORADIA), where('destinatarioId', '==', 'morador'))));
+    await assertSucceeds(getDocs(query(trocas, where('moradiaId', '==', MORADIA), where('proponenteId', '==', 'morador'))));
+    await assertFails(getDocs(query(collection(como('estranho'), 'trocas'), where('moradiaId', '==', MORADIA))));
+  });
+});
+
+describe('usuários', () => {
+  test('cada um grava só o próprio documento; todos leem nomes', async () => {
+    await assertSucceeds(setDoc(doc(como('novo'), 'usuarios', 'novo'), { nome: 'Novo' }, { merge: true }));
+    await assertFails(setDoc(doc(como('novo'), 'usuarios', 'morador'), { nome: 'Hackeado' }, { merge: true }));
+    await assertSucceeds(getDoc(doc(como('novo'), 'usuarios', 'morador')));
+  });
+});

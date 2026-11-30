@@ -288,8 +288,16 @@ export async function buscarCiclosDoMes(moradiaId: string): Promise<Ciclo[]> {
 /**
  * Retorna todas as instÃ¢ncias de tarefa de um ciclo.
  */
-export async function buscarInstanciasDoCiclo(cicloId: string): Promise<InstanciaTarefa[]> {
-  const q = query(collection(db, 'instancias_tarefa'), where('cicloId', '==', cicloId));
+export async function buscarInstanciasDoCiclo(
+  moradiaId: string,
+  cicloId: string,
+): Promise<InstanciaTarefa[]> {
+  // O filtro por moradia é o que deixa as regras do Firestore liberarem a consulta
+  const q = query(
+    collection(db, 'instancias_tarefa'),
+    where('moradiaId', '==', moradiaId),
+    where('cicloId', '==', cicloId),
+  );
   const snapshot = await getDocs(q);
   return snapshot.docs
     .map((d) => docParaInstancia(d.id, d.data()))
@@ -316,7 +324,7 @@ export async function buscarInstanciasDoCicloParaUsuario(
   const cicloAtivo = await buscarCicloAtivo(moradiaId);
   if (!cicloAtivo) return [];
 
-  const instancias = await buscarInstanciasDoCiclo(cicloAtivo.id);
+  const instancias = await buscarInstanciasDoCiclo(moradiaId, cicloAtivo.id);
   return instancias.filter((i) => i.usuarioId === usuarioId);
 }
 
@@ -329,7 +337,7 @@ export async function buscarTodasInstanciasCicloAtivo(
 ): Promise<InstanciaTarefa[]> {
   const cicloAtivo = await buscarCicloAtivo(moradiaId);
   if (!cicloAtivo) return [];
-  return buscarInstanciasDoCiclo(cicloAtivo.id);
+  return buscarInstanciasDoCiclo(moradiaId, cicloAtivo.id);
 }
 
 // ---------------------------------------------------------------------------

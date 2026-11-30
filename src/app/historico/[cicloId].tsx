@@ -160,7 +160,7 @@ export default function HistoricoCicloDetalheScreen() {
           };
           setCiclo(objCiclo);
 
-          const tarefasDoCiclo = await buscarInstanciasDoCiclo(cicloSnap.id);
+          const tarefasDoCiclo = await buscarInstanciasDoCiclo(dados.moradiaId, cicloSnap.id);
           setInstancias(tarefasDoCiclo);
         }
       } catch (e) {
