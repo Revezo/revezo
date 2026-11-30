@@ -196,6 +196,14 @@ describe('documento de membro', () => {
     await assertSucceeds(lote.commit());
   });
 
+  test('admin promove um morador a admin; morador não promove ninguém', async () => {
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await setDoc(doc(contexto.firestore(), 'moradias', MORADIA, 'membros', 'outro'), { papel: 'morador' });
+    });
+    await assertFails(updateDoc(doc(como('morador'), 'moradias', MORADIA, 'membros', 'outro'), { papel: 'admin' }));
+    await assertSucceeds(updateDoc(doc(como('admin'), 'moradias', MORADIA, 'membros', 'outro'), { papel: 'admin' }));
+  });
+
   test('membro lista os moradores; estranho não', async () => {
     await assertSucceeds(getDocs(collection(como('morador'), 'moradias', MORADIA, 'membros')));
     await assertFails(getDocs(collection(como('estranho'), 'moradias', MORADIA, 'membros')));

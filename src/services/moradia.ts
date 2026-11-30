@@ -283,27 +283,23 @@ export async function buscarMinhasMoradias(uid: string) {
   const q = query(collection(db, 'moradias'), where('membrosIds', 'array-contains', uid));
   const snapshot = await getDocs(q);
 
-  const administra: MoradiaResumo[] = [];
-  const participa: MoradiaResumo[] = [];
+  // O papel vale por moradia e fica no documento de membro (quem foi promovido também é admin)
+  const resumos = await Promise.all(
+    snapshot.docs.map(async (docSnap): Promise<MoradiaResumo> => {
+      const dados = docSnap.data();
+      const membroSnap = await getDoc(doc(db, 'moradias', docSnap.id, 'membros', uid));
+      return {
+        id: docSnap.id,
+        nome: dados.nome,
+        endereco: dados.endereco || '',
+        papel: membroSnap.data()?.papel === 'admin' ? 'admin' : 'morador',
+        totalMoradores: dados.membrosIds?.length || 1,
+      };
+    }),
+  );
 
-  snapshot.forEach((docSnap) => {
-    const dados = docSnap.data();
-    const papel = dados.criadaPor === uid ? 'admin' : 'morador';
-    
-    const resumo: MoradiaResumo = {
-      id: docSnap.id,
-      nome: dados.nome,
-      endereco: dados.endereco || '',
-      papel: papel,
-      totalMoradores: dados.membrosIds?.length || 1, 
-    };
-
-    if (papel === 'admin') {
-      administra.push(resumo);
-    } else {
-      participa.push(resumo);
-    }
-  });
+  const administra = resumos.filter((m) => m.papel === 'admin');
+  const participa = resumos.filter((m) => m.papel !== 'admin');
 
   return { administra, participa };
 }
