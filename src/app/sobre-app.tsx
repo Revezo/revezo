@@ -1,0 +1,106 @@
+import Constants from 'expo-constants';
+import { LinearGradient } from 'expo-linear-gradient';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Grupo, Linha } from '@/components/ui/ListaAgrupada';
+import { LogoRevezo } from '@/components/ui/Logo';
+import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
+import { colors } from '@/constants/theme';
+
+const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
+const ANO = new Date().getFullYear();
+
+export default function SobreAppScreen() {
+  return (
+    <TelaSecundaria titulo="Sobre o app">
+      <View style={styles.identidade}>
+        <LinearGradient
+          colors={['#5BA0FF', colors.primary]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.logo}
+        >
+          <LogoRevezo color="#FFFFFF" size={50} />
+        </LinearGradient>
+        <View style={styles.cartao}>
+          <Text style={styles.nome}>Revezo</Text>
+          <Text style={styles.versao}>Versão {VERSAO_APP}</Text>
+          <Text style={styles.slogan}>Dividir as tarefas de casa, sem confusão.</Text>
+        </View>
+      </View>
+
+      <Grupo>
+        <Linha primeira titulo="Termos de uso" />
+        <Linha titulo="Política de privacidade" />
+        <Linha titulo="Licenças de código aberto" />
+        <Linha titulo="Enviar feedback" />
+      </Grupo>
+
+      <Text style={styles.copyright}>© {ANO} Revezo</Text>
+    </TelaSecundaria>
+  );
+}
+
+const styles = StyleSheet.create({
+  identidade: {
+    marginTop: 24,
+    marginBottom: 20,
+    alignItems: 'center',
+  },
+  logo: {
+    zIndex: 1,
+    marginBottom: -44,
+    width: 88,
+    height: 88,
+    borderRadius: 26,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  cartao: {
+    alignSelf: 'stretch',
+    paddingTop: 56,
+    paddingBottom: 22,
+    paddingHorizontal: 20,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  nome: {
+    fontFamily: 'Sora-ExtraBold',
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.6,
+    color: colors.textDark,
+  },
+  versao: {
+    marginTop: 2,
+    fontFamily: 'Manrope-Bold',
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  slogan: {
+    marginTop: 12,
+    textAlign: 'center',
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textMuted,
+  },
+  copyright: {
+    marginTop: 28,
+    textAlign: 'center',
+    fontFamily: 'Manrope-Bold',
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+});

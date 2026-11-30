@@ -3,92 +3,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppIcon, IconName } from '@/components/ui/Icons';
+import { AppIcon } from '@/components/ui/Icons';
+import { avisarEmBreve, Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
 import { buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 
-type Tom = 'blue' | 'green' | 'amber' | 'violet';
-
-const CORES_DO_TOM: Record<Tom, { bg: string; fg: string }> = {
-  blue: { bg: colors.blueBg, fg: colors.blueFg },
-  green: { bg: colors.greenBg, fg: colors.greenFg },
-  amber: { bg: colors.amberBg, fg: colors.amberFg },
-  violet: { bg: colors.violetBg, fg: colors.violetFg },
-};
-
 const COR_PERIGO_TEXTO = '#8C3324';
 
-const VERSAO_APP =Constants.expoConfig?.version ?? '1.0.0';
-
-/** Aviso para as opções que ainda serão desenvolvidas. */
-function emBreve(titulo: string) {
-  Alert.alert(titulo, 'Esta funcionalidade será disponibilizada em breve.');
-}
-
-// ---------------------------------------------------------------------------
-// Componentes da lista
-// ---------------------------------------------------------------------------
-
-function Tile({ icone, tom }: { icone: IconName; tom: Tom }) {
-  const { bg, fg } = CORES_DO_TOM[tom];
-  return (
-    <View style={[styles.tile, { backgroundColor: bg }]}>
-      <AppIcon name={icone} size={20} color={fg} />
-    </View>
-  );
-}
-
-interface LinhaProps {
-  icone: IconName;
-  tom: Tom;
-  titulo: string;
-  subtitulo?: string;
-  primeira?: boolean;
-  /** Texto curto exibido num chip antes da seta (ex.: o código de convite). */
-  destaque?: string;
-  onPress?: () => void;
-}
-
-function Linha({ icone, tom, titulo, subtitulo, primeira, destaque, onPress }: LinhaProps) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.row, !primeira && styles.rowDivisor, pressed && styles.rowPressionada]}
-      onPress={onPress ?? (() => emBreve(titulo))}
-      accessibilityRole="button"
-      accessibilityLabel={titulo}
-    >
-      <Tile icone={icone} tom={tom} />
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{titulo}</Text>
-        {subtitulo && <Text style={styles.rowSub}>{subtitulo}</Text>}
-      </View>
-      {!!destaque && (
-        <View style={styles.destaque}>
-          <Text style={styles.destaqueText}>{destaque}</Text>
-        </View>
-      )}
-      <AppIcon name="chevronRight" size={18} color={colors.iconMuted} strokeWidth={2.2} />
-    </Pressable>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Tela
-// ---------------------------------------------------------------------------
+const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
 
 export default function PerfilScreen() {
   const insets = useSafeAreaInsets();
@@ -164,7 +91,7 @@ export default function PerfilScreen() {
             <TouchableOpacity
               style={styles.avatarEdit}
               activeOpacity={0.8}
-              onPress={() => emBreve('Trocar foto')}
+              onPress={() => avisarEmBreve('Trocar foto')}
               accessibilityLabel="Trocar foto"
             >
               <AppIcon name="pencil" size={14} color="#FFFFFF" strokeWidth={2.4} />
@@ -193,25 +120,25 @@ export default function PerfilScreen() {
         </View>
 
         {/* Conta */}
-        <Text style={[styles.groupLabel, styles.groupLabelPrimeiro]}>CONTA</Text>
-        <View style={styles.group}>
+        <RotuloGrupo primeiro>CONTA</RotuloGrupo>
+        <Grupo>
           <Linha primeira icone="user" tom="blue" titulo="Meu perfil" onPress={abrirMeuPerfil} />
-          <Linha icone="sliders" tom="violet" titulo="Configurações" />
-          <Linha icone="bell" tom="amber" titulo="Notificações" />
-          <Linha icone="info" tom="green" titulo="Sobre o app" />
-        </View>
+          <Linha icone="sliders" tom="violet" titulo="Configurações" onPress={() => router.push('/configuracoes')} />
+          <Linha icone="bell" tom="amber" titulo="Notificações" onPress={() => router.push('/notificacoes')} />
+          <Linha icone="info" tom="green" titulo="Sobre o app" onPress={() => router.push('/sobre-app')} />
+        </Grupo>
 
         {/* Moradia */}
-        <Text style={styles.groupLabel}>MORADIA</Text>
-        <View style={styles.group}>
+        <RotuloGrupo>MORADIA</RotuloGrupo>
+        <Grupo>
           <Linha primeira icone="home" tom="green" titulo="Dados da moradia" subtitulo="Nome e endereço" />
-        </View>
+        </Grupo>
 
         {/* Administração (somente admin) */}
         {admin && (
           <>
-            <Text style={styles.groupLabel}>ADMINISTRAÇÃO DA MORADIA</Text>
-            <View style={styles.group}>
+            <RotuloGrupo>ADMINISTRAÇÃO DA MORADIA</RotuloGrupo>
+            <Grupo>
               <Linha
                 primeira
                 icone="key"
@@ -238,35 +165,27 @@ export default function PerfilScreen() {
                 titulo="Promoção de admin"
                 subtitulo="Promover outro morador a administrador"
               />
-              <View style={[styles.row, styles.rowDivisor]}>
-                <Tile icone="medal" tom="violet" />
-                <View style={styles.rowText}>
-                  <Text style={styles.rowTitle}>Gamificação</Text>
-                  <Text style={styles.rowSub}>Pontuação e ranking</Text>
-                </View>
-                <Switch
-                  value={gamificacao}
-                  onValueChange={setGamificacao}
-                  trackColor={{ false: '#CBD7EA', true: colors.primary }}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor="#CBD7EA"
-                  accessibilityLabel="Gamificação"
-                />
-              </View>
-            </View>
+              <Linha
+                icone="medal"
+                tom="violet"
+                titulo="Gamificação"
+                subtitulo="Pontuação e ranking"
+                interruptor={{ ligado: gamificacao, aoMudar: setGamificacao }}
+              />
+            </Grupo>
 
             <Pressable
-              style={({ pressed }) => [styles.danger, pressed && styles.rowPressionada]}
-              onPress={() => emBreve('Encerrar moradia')}
+              style={({ pressed }) => [styles.danger, pressed && styles.pressionada]}
+              onPress={() => avisarEmBreve('Encerrar moradia')}
               accessibilityRole="button"
               accessibilityLabel="Encerrar moradia"
             >
               <View style={[styles.tile, styles.dangerTile]}>
                 <AppIcon name="alert" size={20} color={colors.coralFg} />
               </View>
-              <View style={styles.rowText}>
-                <Text style={[styles.rowTitle, styles.dangerTitle]}>Encerrar moradia</Text>
-                <Text style={[styles.rowSub, styles.dangerText]}>Dissolver a moradia permanentemente</Text>
+              <View style={styles.dangerTexto}>
+                <Text style={styles.dangerTitle}>Encerrar moradia</Text>
+                <Text style={styles.dangerText}>Dissolver a moradia permanentemente</Text>
               </View>
               <AppIcon name="chevronRight" size={18} color={COR_PERIGO_TEXTO} strokeWidth={2.2} />
             </Pressable>
@@ -399,42 +318,8 @@ const styles = StyleSheet.create({
     color: '#0B2559',
   },
 
-  // Grupos
-  groupLabel: {
-    marginTop: 24,
-    fontFamily: 'Manrope-Bold',
-    fontSize: 11.5,
-    letterSpacing: 0.8,
-    color: colors.textMuted,
-  },
-  groupLabelPrimeiro: {
-    marginTop: 34,
-  },
-  group: {
-    marginTop: 8,
-    backgroundColor: colors.surface,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: 'hidden',
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 2,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-  },
-  rowDivisor: {
-    borderTopWidth: 1,
-    borderTopColor: '#EAF0FA',
-  },
-  rowPressionada: {
+  // Encerrar moradia (cartão próprio, fora dos grupos)
+  pressionada: {
     opacity: 0.7,
   },
   tile: {
@@ -444,37 +329,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowText: {
+  dangerTexto: {
     flex: 1,
     minWidth: 0,
   },
-  rowTitle: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 14.5,
-    color: colors.textDark,
-  },
-  rowSub: {
-    marginTop: 1,
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-
-  destaque: {
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: '#EEF3FB',
-    justifyContent: 'center',
-  },
-  destaqueText: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 12.5,
-    letterSpacing: 0.6,
-    color: '#1D3E80',
-  },
-
-  // Encerrar moradia
   danger: {
     marginTop: 14,
     flexDirection: 'row',
@@ -491,10 +349,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   dangerTitle: {
-    color: COR_PERIGO_TEXTO,
+    fontFamily: 'Manrope-Bold',
+    fontSize: 14.5,
     fontWeight: '800',
+    color: COR_PERIGO_TEXTO,
   },
   dangerText: {
+    marginTop: 1,
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 12,
     color: COR_PERIGO_TEXTO,
   },
 
