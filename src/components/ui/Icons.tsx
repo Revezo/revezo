@@ -30,7 +30,9 @@ export type IconName =
   | 'crown'
   | 'camera'
   | 'arrowLeft'
-  | 'key';
+  | 'key'
+  | 'globe'
+  | 'lock';
 
 export interface IconProps {
   name: IconName;
@@ -413,6 +415,32 @@ export function AppIcon({
           <Circle cx={8} cy={15} r={4} stroke={color} strokeWidth={strokeWidth} />
           <Path
             d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'globe':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'lock':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x={5} y={11} width={14} height={9} rx={2} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M8 11V8a4 4 0 0 1 8 0v3"
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
