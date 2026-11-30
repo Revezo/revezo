@@ -6,19 +6,23 @@ type Props = {
   titulo: string;
   onPress: () => void;
   variante?: 'primario' | 'secundario';
+  desabilitado?: boolean;
 };
 
-export function BotaoPill({ titulo, onPress, variante = 'primario' }: Props) {
+export function BotaoPill({ titulo, onPress, variante = 'primario', desabilitado }: Props) {
   const primario = variante === 'primario';
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!desabilitado }}
       onPress={onPress}
+      disabled={desabilitado}
       style={({ pressed }) => [
         styles.base,
         primario ? styles.primario : styles.secundario,
         pressed && styles.pressionado,
+        desabilitado && styles.desabilitado,
       ]}
     >
       <Text style={[styles.texto, primario ? styles.textoPrimario : styles.textoSecundario]}>
@@ -52,6 +56,9 @@ const styles = StyleSheet.create({
   },
   pressionado: {
     opacity: 0.88,
+  },
+  desabilitado: {
+    opacity: 0.5,
   },
   texto: {
     fontFamily: fontes.bold,
