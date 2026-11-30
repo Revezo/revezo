@@ -166,6 +166,7 @@ export default function PerfilScreen() {
                 tom="amber"
                 titulo="Promoção de admin"
                 subtitulo="Promover outro morador a administrador"
+                onPress={() => router.push('/promocao-admin')}
               />
               <Linha
                 icone="medal"

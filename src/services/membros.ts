@@ -5,7 +5,7 @@
  * próximos ciclos. Ciclos já publicados não mudam.
  */
 
-import { collection, doc, getDoc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { db } from '../firebaseConfig';
 import { PerfilUsuario, Papel, ehAdministrador } from './moradia';
@@ -55,6 +55,14 @@ export async function listarMembros(moradiaId: string): Promise<Membro[]> {
     (a, b) =>
       Number(b.papel === 'admin') - Number(a.papel === 'admin') || a.nome.localeCompare(b.nome, 'pt-BR'),
   );
+}
+
+/** Torna um morador administrador da moradia. Quem promove continua admin. */
+export async function promoverAdmin(perfil: PerfilUsuario | null, uid: string): Promise<void> {
+  if (!perfil || !ehAdministrador(perfil)) {
+    throw new PermissaoNegadaError('Apenas administradores da moradia podem promover moradores.');
+  }
+  await updateDoc(doc(db, 'moradias', perfil.moradiaId, 'membros', uid), { papel: 'admin' });
 }
 
 /**

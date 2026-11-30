@@ -1,32 +1,16 @@
-import { useFocusEffect } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { IdentidadeMorador } from '@/components/moradores/IdentidadeMorador';
+import { useMembros } from '@/components/moradores/useMembros';
 import { BotaoPill } from '@/components/onboarding/BotaoPill';
-import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { AppIcon } from '@/components/ui/Icons';
 import { Grupo, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria, voltarParaPerfil } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
-import { Membro, listarMembros, salvarParticipacaoNoSorteio } from '@/services/membros';
+import { Membro, salvarParticipacaoNoSorteio } from '@/services/membros';
 import { descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
-
-type EstiloDoChip = 'admin' | 'morador' | 'fora';
-
-function Chip({ texto, estilo }: { texto: string; estilo: EstiloDoChip }) {
-  return (
-    <View style={[styles.chip, styles[`chip_${estilo}`]]}>
-      <Text style={[styles.chipTexto, styles[`chipTexto_${estilo}`]]}>{texto}</Text>
-    </View>
-  );
-}
-
-function chipDoMorador(membro: Membro, participa: boolean): { texto: string; estilo: EstiloDoChip } {
-  if (!participa) return { texto: 'Fora do sorteio', estilo: 'fora' };
-  if (membro.papel === 'admin') return { texto: 'Admin', estilo: 'admin' };
-  return { texto: 'Morador', estilo: 'morador' };
-}
 
 interface LinhaMoradorProps {
   membro: Membro;
@@ -39,16 +23,7 @@ interface LinhaMoradorProps {
 function LinhaMorador({ membro, participa, souEu, primeira, aoMudar }: LinhaMoradorProps) {
   return (
     <View style={[styles.linha, !primeira && styles.divisoria, !participa && styles.linhaFora]}>
-      <AvatarMorador nome={membro.nome} fotoUrl={membro.fotoUrl} fontSize={17} apagado={!participa} />
-      <View style={styles.linhaTexto}>
-        <Text style={[styles.nome, !participa && styles.nomeFora]} numberOfLines={1}>
-          {membro.nome}
-        </Text>
-        <View style={styles.chips}>
-          <Chip {...chipDoMorador(membro, participa)} />
-          {souEu && <Text style={styles.voce}>Você</Text>}
-        </View>
-      </View>
+      <IdentidadeMorador membro={membro} chip={participa ? undefined : 'fora'} souEu={souEu} apagado={!participa} />
       <Switch
         value={participa}
         onValueChange={aoMudar}
@@ -65,31 +40,10 @@ export default function GestaoMoradoresScreen() {
   const { perfil } = useSessao();
   const moradiaId = perfil?.moradiaId;
 
-  const [membros, setMembros] = useState<Membro[] | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const { membros, erro } = useMembros(moradiaId);
   /** Só o que mudou em relação ao que está salvo: uid -> participa. */
   const [alteracoes, setAlteracoes] = useState<Record<string, boolean>>({});
   const [salvando, setSalvando] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!moradiaId) return;
-      let ativo = true;
-      listarMembros(moradiaId)
-        .then((lista) => {
-          if (!ativo) return;
-          setMembros(lista);
-          setAlteracoes({});
-          setErro(null);
-        })
-        .catch(() => {
-          if (ativo) setErro('Não foi possível carregar os moradores.');
-        });
-      return () => {
-        ativo = false;
-      };
-    }, [moradiaId]),
-  );
 
   const participa = (membro: Membro) => alteracoes[membro.uid] ?? membro.participaDoSorteio;
 
@@ -260,46 +214,6 @@ const styles = StyleSheet.create({
   linhaFora: {
     backgroundColor: '#FAFBFE',
   },
-  linhaTexto: {
-    flex: 1,
-    minWidth: 0,
-  },
-  nome: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 15,
-    lineHeight: 19,
-    color: colors.textDark,
-  },
-  nomeFora: {
-    color: colors.textMuted,
-  },
-  chips: {
-    marginTop: 3,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  voce: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  chip: {
-    height: 20,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    justifyContent: 'center',
-  },
-  chipTexto: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 11,
-  },
-  chip_admin: { backgroundColor: colors.amberBg },
-  chipTexto_admin: { color: colors.amberFg },
-  chip_morador: { backgroundColor: '#E1EBFB' },
-  chipTexto_morador: { color: '#244F9E' },
-  chip_fora: { backgroundColor: colors.coralBg },
-  chipTexto_fora: { color: '#8C3324' },
 
   nota: {
     marginTop: 14,
