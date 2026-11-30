@@ -33,7 +33,10 @@ export type IconName =
   | 'key'
   | 'globe'
   | 'lock'
-  | 'mapPin';
+  | 'mapPin'
+  | 'copy'
+  | 'share'
+  | 'refresh';
 
 export interface IconProps {
   name: IconName;
@@ -460,6 +463,43 @@ export function AppIcon({
             strokeLinejoin="round"
           />
           <Circle cx={12} cy={9.5} r={2.5} stroke={color} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+    case 'copy':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x={9} y={9} width={12} height={12} rx={3} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M5 15V6a2 2 0 0 1 2-2h9"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'share':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'refresh':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </Svg>
       );
     case 'link':

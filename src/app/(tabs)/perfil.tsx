@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { signOut } from 'firebase/auth';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,21 +30,24 @@ export default function PerfilScreen() {
   const admin = ehAdministrador(perfil);
   const codigoConvite = convite && convite.moradiaId === moradiaId ? convite.codigo : '';
 
-  // O código de convite só aparece para o admin, então só ele busca a moradia
-  useEffect(() => {
-    if (!moradiaId || !admin) return;
-    let ativo = true;
-    buscarMoradiaPorId(moradiaId)
-      .then((moradia) => {
-        if (ativo) setConvite({ moradiaId, codigo: moradia?.codigoConvite ?? '' });
-      })
-      .catch(() => {
-        // Sem o código, a linha aparece sem o chip
-      });
-    return () => {
-      ativo = false;
-    };
-  }, [moradiaId, admin]);
+  // O código de convite só aparece para o admin, então só ele busca a moradia.
+  // Recarrega ao voltar, porque o código pode ter sido trocado na tela de convite.
+  useFocusEffect(
+    useCallback(() => {
+      if (!moradiaId || !admin) return;
+      let ativo = true;
+      buscarMoradiaPorId(moradiaId)
+        .then((moradia) => {
+          if (ativo) setConvite({ moradiaId, codigo: moradia?.codigoConvite ?? '' });
+        })
+        .catch(() => {
+          // Sem o código, a linha aparece sem o chip
+        });
+      return () => {
+        ativo = false;
+      };
+    }, [moradiaId, admin]),
+  );
 
   if (carregando) return <View style={styles.container} />;
   // Ao sair da conta, volta para a tela de boas-vindas (criar conta / entrar)
@@ -152,6 +155,7 @@ export default function PerfilScreen() {
                 tom="blue"
                 titulo="Código de convite"
                 subtitulo="Copiar e compartilhar"
+                onPress={() => router.push('/convite-moradia')}
                 destaque={codigoConvite}
               />
               <Linha

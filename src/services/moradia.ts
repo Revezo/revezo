@@ -11,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 
@@ -353,4 +354,29 @@ export async function atualizarDadosMoradia(
     nome: validarNomeMoradia(dados.nome),
     endereco: dados.endereco.trim(),
   });
+}
+
+/**
+ * Troca o código de convite da moradia. O código antigo deixa de funcionar na hora;
+ * quem já entrou continua na moradia. Só administradores.
+ */
+export async function gerarNovoCodigoConvite(perfil: PerfilUsuario | null): Promise<string> {
+  if (!perfil || !ehAdministrador(perfil)) {
+    throw new Error('Apenas administradores da moradia podem gerar um novo código.');
+  }
+  const moradiaRef = doc(db, 'moradias', perfil.moradiaId);
+  const moradiaSnap = await getDoc(moradiaRef);
+  const dados = moradiaSnap.data();
+  if (!dados) throw new Error('Moradia não encontrada.');
+
+  const novoCodigo = await gerarCodigoConviteUnico();
+
+  // Tudo de uma vez: a moradia nunca fica com um código sem convite
+  const lote = writeBatch(db);
+  lote.update(moradiaRef, { codigoConvite: novoCodigo });
+  lote.set(doc(db, 'convites', novoCodigo), { moradiaId: perfil.moradiaId, criadaPor: dados.criadaPor ?? '' });
+  if (dados.codigoConvite) lote.delete(doc(db, 'convites', dados.codigoConvite));
+  await lote.commit();
+
+  return novoCodigo;
 }
