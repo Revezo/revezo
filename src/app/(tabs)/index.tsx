@@ -512,18 +512,6 @@ export default function HomeScreen() {
             </View>
           ))
         )}
-
-        {/* Botão de cadastrar tarefa para administradores */}
-        {admin && totalTarefas > 0 && (
-          <TouchableOpacity
-            style={styles.btnCadastrar}
-            activeOpacity={0.85}
-            onPress={() => router.push('/nova-tarefa')}
-          >
-            <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-            <Text style={styles.btnCadastrarTexto}>Cadastrar nova tarefa</Text>
-          </TouchableOpacity>
-        )}
       </ScrollView>
     </View>
   );
@@ -956,28 +944,6 @@ const styles = StyleSheet.create({
   btnCriarVazioTexto: {
     fontFamily: 'Manrope-Bold',
     fontSize: 14,
-    color: '#FFFFFF',
-  },
-
-  // Botão Cadastrar Nova Tarefa (Admin)
-  btnCadastrar: {
-    marginTop: 20,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.20,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  btnCadastrarTexto: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 15,
     color: '#FFFFFF',
   },
 
