@@ -50,12 +50,13 @@ export async function carregarPerfil(
 
   const dados = perfilSnap.data();
   const moradiaId: string | undefined = dados.moradiaId;
-  if (!moradiaId) return null;
+  // Sem moradia ativa, mas talvez membro de alguma: abre uma delas
+  if (!moradiaId) return buscarOutraMoradia ? irParaOutraMoradia(usuario, false) : null;
 
   // O papel vale dentro da moradia, então a fonte da verdade é o documento de membro.
   const membroSnap = await getDoc(doc(db, 'moradias', moradiaId, 'membros', usuario.uid));
   if (!membroSnap.exists()) {
-    return buscarOutraMoradia ? irParaOutraMoradia(usuario) : null;
+    return buscarOutraMoradia ? irParaOutraMoradia(usuario, true) : null;
   }
   const membroDados = membroSnap.data();
   const papel: Papel = membroDados.papel === 'admin' ? 'admin' : 'morador';
@@ -89,16 +90,18 @@ export async function carregarPerfil(
 }
 
 /**
- * O usuário saiu da moradia ativa (ou ela foi encerrada): abre outra moradia dele, se houver.
- * Sem nenhuma, limpa a moradia ativa e o app mostra a tela de criar ou entrar com código.
+ * Abre outra moradia do usuário, se houver: ele saiu da ativa (ou ela foi encerrada), ou não
+ * tinha nenhuma ativa. Sem nenhuma, o app mostra a tela de criar ou entrar com código.
+ * @param limparAtiva Apaga a moradia ativa que não vale mais.
  */
-async function irParaOutraMoradia(usuario: User): Promise<PerfilUsuario | null> {
+async function irParaOutraMoradia(usuario: User, limparAtiva: boolean): Promise<PerfilUsuario | null> {
   const { administra, participa } = await buscarMinhasMoradias(usuario.uid);
   const proxima = [...administra, ...participa][0];
   if (proxima) {
     await alterarMoradiaAtiva(usuario.uid, proxima.id);
     return carregarPerfil(usuario, false);
   }
+  if (!limparAtiva) return null;
   await setDoc(
     doc(db, 'usuarios', usuario.uid),
     { moradiaId: deleteField(), papel: deleteField(), atualizadoEm: serverTimestamp() },

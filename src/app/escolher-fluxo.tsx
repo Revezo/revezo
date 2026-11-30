@@ -1,11 +1,23 @@
 import { colors } from '@/constants/theme';
+import { useSessao } from '@/contexts/SessaoContext';
+import { auth } from '@/firebaseConfig';
 import Feather from '@expo/vector-icons/Feather';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
+import { signOut } from 'firebase/auth';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+/**
+ * Boas-vindas para quem ainda não está em nenhuma moradia: criar uma ou entrar com código.
+ * Quem já tem moradia nunca fica aqui; troca de moradia pelo seletor da Home.
+ */
 export default function EscolherFluxoScreen() {
   const router = useRouter();
+  const { usuario, perfil, carregando } = useSessao();
+
+  if (carregando) return <View style={styles.container} />;
+  if (!usuario) return <Redirect href="/boas-vindas" />;
+  if (perfil) return <Redirect href="/" />;
 
   return (
     <View style={styles.container}>
@@ -49,23 +61,12 @@ export default function EscolherFluxoScreen() {
           <Feather name="chevron-right" size={20} color={colors.iconMuted} />
         </TouchableOpacity>
 
-        <TouchableOpacity 
-          style={styles.card} 
-          activeOpacity={0.75}
-          onPress={() => router.push('/minhas-moradias')}
-        >
-          <View style={[styles.iconBg, styles.iconBgBlue]}>
-            <Feather name="list" size={22} color={colors.primary} />
-          </View>
-          <View style={styles.cardTextContainer}>
-            <Text style={styles.cardTitle}>Minhas Moradias</Text>
-            <Text style={styles.cardSubtitle}>Acesse e gerencie todas as casas em que você participa.</Text>
-          </View>
-          <Feather name="chevron-right" size={20} color={colors.iconMuted} />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.footer}>
+        <TouchableOpacity onPress={() => signOut(auth)} accessibilityRole="button">
+          <Text style={styles.sair}>Sair da conta</Text>
+        </TouchableOpacity>
         <Text style={styles.footerText}>Revezo®</Text>
       </View>
     </View>
@@ -149,6 +150,12 @@ const styles = StyleSheet.create({
   footer: {
     paddingVertical: 24,
     alignItems: 'center',
+    gap: 16,
+  },
+  sair: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 14,
+    color: colors.coralFg,
   },
   footerText: {
     fontFamily: 'Manrope-Bold',

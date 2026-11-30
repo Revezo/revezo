@@ -1,15 +1,15 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { compartilharCodigoConvite, copiarCodigoConvite } from '@/components/convite/acoesConvite';
+import { irParaHome } from '@/components/navigation/irParaHome';
 import { Button } from '@/components/ui/Button';
 import { Header } from '@/components/ui/Header';
 import { colors } from '@/constants/theme';
 
 export default function CodigoConviteScreen() {
   const { codigo } = useLocalSearchParams<{ codigo: string }>();
-  const router = useRouter();
 
   const copiarCodigo = () => codigo && copiarCodigoConvite(codigo);
   const compartilharCodigo = () => codigo && compartilharCodigoConvite(codigo);
@@ -42,7 +42,7 @@ export default function CodigoConviteScreen() {
           <Text style={styles.shareText}>🔗 Compartilhar</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.homeLink} onPress={() => router.push('/')}>
+        <TouchableOpacity style={styles.homeLink} onPress={irParaHome}>
           <Text style={styles.homeLinkText}>Ir para a Home →</Text>
         </TouchableOpacity>
       </View>

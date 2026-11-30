@@ -22,7 +22,7 @@ export default function LoginScreen() {
     setCarregando(true);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), senha);
-      router.replace('/escolher-fluxo');
+      router.replace('/');
     } catch (erro: any) {
       Alert.alert('Não foi possível entrar', erro.message);
     } finally {

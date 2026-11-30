@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useMembros } from '@/components/moradores/useMembros';
+import { irParaHome } from '@/components/navigation/irParaHome';
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { TelaSecundaria, voltarParaPerfil } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
@@ -64,8 +64,7 @@ export default function EncerrarMoradiaScreen() {
       await encerrarMoradia(perfil, digitado);
       // Sem a moradia, a sessão abre outra moradia do usuário ou a tela de criar/entrar
       await recarregarPerfil();
-      router.dismissAll();
-      router.replace('/');
+      irParaHome();
       Alert.alert('Moradia encerrada', `${nomeMoradia} foi encerrada.`);
     } catch (e) {
       setEncerrando(false);

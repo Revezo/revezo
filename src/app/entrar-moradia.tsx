@@ -6,7 +6,8 @@ import { colors, typography } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
 import { entrarMoradiaComCodigo } from '@/services/moradia';
-import { useRouter } from 'expo-router';
+
+import { irParaHome } from '@/components/navigation/irParaHome';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -20,7 +21,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function EntrarMoradiaScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { recarregarPerfil } = useSessao();
 
@@ -48,7 +48,7 @@ export default function EntrarMoradiaScreen() {
     try {
       await entrarMoradiaComCodigo(usuarioAtual, codigoFormatado, apelido);
       await recarregarPerfil();
-      router.replace('/');
+      irParaHome();
     } catch (erro: any) {
       setErroCodigo(erro.message || 'Código inválido. Verifique o código e tente novamente.');
     } finally {
