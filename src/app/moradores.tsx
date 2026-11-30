@@ -22,7 +22,7 @@ export default function MoradoresScreen() {
 
       {membros !== null && (
         <>
-          <RotuloGrupo>{total === 1 ? '1 MORADOR' : `${total} MORADORES`}</RotuloGrupo>
+          <RotuloGrupo sobreDegrade>{total === 1 ? '1 MORADOR' : `${total} MORADORES`}</RotuloGrupo>
           <Grupo>
             {membros.map((membro, i) => (
               <View key={membro.uid} style={[styles.linha, i > 0 && styles.divisoria]}>

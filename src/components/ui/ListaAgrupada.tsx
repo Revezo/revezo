@@ -33,8 +33,19 @@ export function Tile({ icone, tom }: { icone: IconName; tom: Tom }) {
   );
 }
 
-export function RotuloGrupo({ children, primeiro }: { children: string; primeiro?: boolean }) {
-  return <Text style={[styles.rotulo, primeiro && styles.rotuloPrimeiro]}>{children}</Text>;
+interface RotuloGrupoProps {
+  children: string;
+  primeiro?: boolean;
+  /** Texto branco, para quando o rótulo fica sobre o degradê azul do topo. */
+  sobreDegrade?: boolean;
+}
+
+export function RotuloGrupo({ children, primeiro, sobreDegrade }: RotuloGrupoProps) {
+  return (
+    <Text style={[styles.rotulo, primeiro && styles.rotuloPrimeiro, sobreDegrade && styles.rotuloSobreDegrade]}>
+      {children}
+    </Text>
+  );
 }
 
 export function Grupo({ children }: { children: React.ReactNode }) {
@@ -149,6 +160,9 @@ const styles = StyleSheet.create({
   },
   rotuloPrimeiro: {
     marginTop: 34,
+  },
+  rotuloSobreDegrade: {
+    color: '#FFFFFF',
   },
   grupo: {
     backgroundColor: colors.surface,
