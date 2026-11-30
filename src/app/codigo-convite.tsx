@@ -1,8 +1,8 @@
-import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
+import { compartilharCodigoConvite, copiarCodigoConvite } from '@/components/convite/acoesConvite';
 import { Button } from '@/components/ui/Button';
 import { Header } from '@/components/ui/Header';
 import { colors } from '@/constants/theme';
@@ -11,22 +11,8 @@ export default function CodigoConviteScreen() {
   const { codigo } = useLocalSearchParams<{ codigo: string }>();
   const router = useRouter();
 
-  async function copiarCodigo() {
-    if (codigo) {
-      await Clipboard.setStringAsync(codigo);
-      Alert.alert('Sucesso!', 'O código foi copiado para sua área de transferência.');
-    }
-  }
-
-  async function compartilharCodigo() {
-    try {
-      await Share.share({
-        message: `Venha participar da minha moradia no Revezo! Use o código de convite: ${codigo}`,
-      });
-    } catch {
-      Alert.alert('Erro', 'Não foi possível compartilhar o código.');
-    }
-  }
+  const copiarCodigo = () => codigo && copiarCodigoConvite(codigo);
+  const compartilharCodigo = () => codigo && compartilharCodigoConvite(codigo);
 
   return (
     <View style={styles.container}>

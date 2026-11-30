@@ -101,6 +101,27 @@ describe('criar moradia', () => {
     );
   });
 
+  test('admin gera um código novo (mesmo lote do app) e o antigo some', async () => {
+    const db = como('admin');
+    const lote = writeBatch(db);
+    lote.update(doc(db, 'moradias', MORADIA), { codigoConvite: 'MOR-BBBB' });
+    lote.set(doc(db, 'convites', 'MOR-BBBB'), { moradiaId: MORADIA, criadaPor: 'admin' });
+    lote.delete(doc(db, 'convites', CODIGO));
+    await assertSucceeds(lote.commit());
+    // Com o código antigo já não se entra
+    await assertFails(
+      setDoc(doc(como('novo'), 'moradias', MORADIA, 'membros', 'novo'), { papel: 'morador', codigoConvite: CODIGO }),
+    );
+  });
+
+  test('morador não gera código novo', async () => {
+    const db = como('morador');
+    const lote = writeBatch(db);
+    lote.update(doc(db, 'moradias', MORADIA), { codigoConvite: 'MOR-CCCC' });
+    lote.set(doc(db, 'convites', 'MOR-CCCC'), { moradiaId: MORADIA, criadaPor: 'admin' });
+    await assertFails(lote.commit());
+  });
+
   test('não registra convite para moradia de outra pessoa', async () => {
     await assertFails(setDoc(doc(como('novo'), 'convites', CODIGO), { moradiaId: MORADIA, criadaPor: 'novo' }));
   });

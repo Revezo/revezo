@@ -57,11 +57,13 @@ service cloud.firestore {
       allow get: if estaAutenticado();
       allow list: if false;
 
-      // Quem criou a moradia (ao criar) ou um admin dela grava o convite do código atual
+      // Quem criou a moradia (ao criar) ou um admin dela grava o convite do código atual.
+      // getAfter: ao gerar um código novo, a moradia muda de código no mesmo lote.
       allow create, update: if estaAutenticado() &&
         (ehCriadorDaMoradia(request.resource.data.moradiaId) ||
          ehAdminDaMoradia(request.resource.data.moradiaId)) &&
-        moradia(request.resource.data.moradiaId).codigoConvite == codigo;
+        getAfter(/databases/$(database)/documents/moradias/$(request.resource.data.moradiaId))
+          .data.codigoConvite == codigo;
 
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
     }
