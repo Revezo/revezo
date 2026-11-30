@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { LogoRevezo } from '../components/ui/Logo';
 import { colors, Spacing, typography } from '../constants/theme';
+import { useSessao } from '../contexts/SessaoContext';
 import { auth } from '../firebaseConfig';
 
 export default function LoginScreen() {
@@ -17,15 +18,20 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const { usuario } = useSessao();
+
+  // A sessão só chega com o perfil já carregado: aí a Home abre direto na última moradia
+  useEffect(() => {
+    if (usuario) router.replace('/');
+  }, [usuario]);
 
   const entrar = async () => {
     setCarregando(true);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), senha);
-      router.replace('/');
+      // Continua carregando até a sessão chegar (efeito acima)
     } catch (erro: any) {
       Alert.alert('Não foi possível entrar', erro.message);
-    } finally {
       setCarregando(false);
     }
   };
