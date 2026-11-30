@@ -162,6 +162,12 @@ describe('minhas moradias', () => {
     await assertFails(getDocs(collection(como('morador'), 'moradias')));
   });
 
+  test('admin edita nome e endereço; morador não', async () => {
+    const dados = { nome: 'Apto 302', endereco: 'Rua A, 1' };
+    await assertFails(updateDoc(doc(como('morador'), 'moradias', MORADIA), dados));
+    await assertSucceeds(updateDoc(doc(como('admin'), 'moradias', MORADIA), dados));
+  });
+
   test('quem não é membro não lê a moradia', async () => {
     await assertFails(getDoc(doc(como('estranho'), 'moradias', MORADIA)));
   });

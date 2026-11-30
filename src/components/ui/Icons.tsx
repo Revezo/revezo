@@ -32,7 +32,8 @@ export type IconName =
   | 'arrowLeft'
   | 'key'
   | 'globe'
-  | 'lock';
+  | 'lock'
+  | 'mapPin';
 
 export interface IconProps {
   name: IconName;
@@ -446,6 +447,19 @@ export function AppIcon({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+        </Svg>
+      );
+    case 'mapPin':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle cx={12} cy={9.5} r={2.5} stroke={color} strokeWidth={strokeWidth} />
         </Svg>
       );
     case 'link':

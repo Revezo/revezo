@@ -100,6 +100,17 @@ async function gerarCodigoConviteUnico(): Promise<string> {
   return codigo;
 }
 
+const NOME_MORADIA_MINIMO = 3;
+
+/** Nome sem espaços nas pontas; lança erro se for curto demais. */
+function validarNomeMoradia(nomeMoradia: string): string {
+  const nome = nomeMoradia.trim();
+  if (nome.length < NOME_MORADIA_MINIMO) {
+    throw new Error(`O nome da moradia precisa de pelo menos ${NOME_MORADIA_MINIMO} caracteres.`);
+  }
+  return nome;
+}
+
 /** Liga o código de convite à moradia, para quem tiver o código conseguir entrar. */
 async function registrarConvite(codigo: string, moradiaId: string, criadaPor: string): Promise<void> {
   await setDoc(doc(db, 'convites', codigo), { moradiaId, criadaPor });
@@ -124,10 +135,7 @@ export async function criarMoradiaComoAdmin(
   apelido: string = ''
 ): Promise<{perfil: PerfilUsuario; codigoConvite: string}> {
 
-  const nome = nomeMoradia.trim();
-  if (nome.length < 3) {
-    throw new Error('O nome da moradia precisa de pelo menos 3 caracteres.');
-  }
+  const nome = validarNomeMoradia(nomeMoradia);
 
   const codigoConvite = await gerarCodigoConviteUnico();
 
@@ -331,4 +339,18 @@ export async function buscarMoradiaPorId(
     endereco: d.endereco || '',
     codigoConvite: d.codigoConvite || '',
   };
+}
+
+/** Atualiza nome e endereço da moradia. Só administradores. */
+export async function atualizarDadosMoradia(
+  perfil: PerfilUsuario | null,
+  dados: { nome: string; endereco: string },
+): Promise<void> {
+  if (!perfil || !ehAdministrador(perfil)) {
+    throw new Error('Apenas administradores da moradia podem editar estes dados.');
+  }
+  await updateDoc(doc(db, 'moradias', perfil.moradiaId), {
+    nome: validarNomeMoradia(dados.nome),
+    endereco: dados.endereco.trim(),
+  });
 }
