@@ -1,6 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { signOut } from 'firebase/auth';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
@@ -14,11 +13,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { SeletorMoradias } from '@/components/moradias/SeletorMoradias';
 import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
-import { auth } from '@/firebaseConfig';
 import { ehAdministrador } from '@/services/moradia';
 import { excluirTarefa, listarTarefas } from '@/services/tarefas';
 import {
@@ -41,6 +40,7 @@ export default function HomeScreen() {
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [recarregando, setRecarregando] = useState(false);
+  const [seletorAberto, setSeletorAberto] = useState(false);
 
   // Controle local de fotos por tarefa
   const [fotosTarefas] = useState<Record<string, number>>({});
@@ -128,46 +128,8 @@ export default function HomeScreen() {
 
   if (!usuario) return <Redirect href="/onboarding" />;
 
-  // Tela para usuário ainda sem moradia vinculada
-  if (!perfil) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', padding: 24 }]}>
-        <View style={styles.bemVindoContainer}>
-          <Text style={{ fontSize: 60 }}>🏡</Text>
-          <Text style={styles.bemVindoTitulo}>Bem-vindo!</Text>
-          <Text style={styles.bemVindoSub}>
-            Como deseja começar a organizar as tarefas do seu lar?
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.botaoFluxo}
-          activeOpacity={0.8}
-          onPress={() => router.push('/criar-moradia')}
-        >
-          <Text style={styles.botaoFluxoTitulo}>🏠 Criar uma Moradia</Text>
-          <Text style={styles.botaoFluxoSubtexto}>
-            Configure seu lar do zero e convide outros moradores.
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.botaoFluxo}
-          activeOpacity={0.8}
-          onPress={() => router.push('/entrar-moradia')}
-        >
-          <Text style={styles.botaoFluxoTitulo}>🚪 Entrar com Código</Text>
-          <Text style={styles.botaoFluxoSubtexto}>
-            Já tem um código de convite? Junte-se à sua casa.
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.sair} onPress={() => signOut(auth)}>
-          <Text style={styles.sairTexto}>Sair da conta</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  // Sem nenhuma moradia: a tela de boas-vindas (criar ou entrar com código)
+  if (!perfil) return <Redirect href="/escolher-fluxo" />;
 
   const admin = ehAdministrador(perfil);
 
@@ -206,7 +168,9 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.housePill}
             activeOpacity={0.8}
-            onPress={() => router.push('/minhas-moradias')}
+            onPress={() => setSeletorAberto(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Moradia ${perfil.moradiaNome}. Trocar de moradia`}
           >
             <AppIcon name="home" size={18} color="#FFFFFF" strokeWidth={2.2} />
             <Text style={styles.housePillText} numberOfLines={1}>
@@ -513,6 +477,8 @@ export default function HomeScreen() {
           ))
         )}
       </ScrollView>
+
+      <SeletorMoradias visivel={seletorAberto} aoFechar={() => setSeletorAberto(false)} />
     </View>
   );
 }
@@ -971,57 +937,4 @@ const styles = StyleSheet.create({
   },
 
   // Estilos de Onboarding / Sem moradia
-  bemVindoContainer: {
-    alignItems: 'center',
-    marginBottom: 36,
-  },
-  bemVindoTitulo: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 26,
-    color: colors.textDark,
-    marginTop: 16,
-  },
-  bemVindoSub: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 8,
-    paddingHorizontal: 20,
-    lineHeight: 20,
-  },
-  botaoFluxo: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 14,
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 1.5,
-  },
-  botaoFluxoTitulo: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 16,
-    color: colors.textDark,
-    marginBottom: 4,
-  },
-  botaoFluxoSubtexto: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  sair: {
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  sairTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 15,
-  },
 });

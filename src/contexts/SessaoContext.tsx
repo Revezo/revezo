@@ -46,13 +46,19 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     return p;
   }, []);
 
+  // Usuário e perfil mudam juntos: sem isso, logo depois do login haveria um instante
+  // com usuário e sem perfil, e o app mostraria a tela de quem ainda não tem moradia.
   useEffect(() => {
     return onAuthStateChanged(auth, async (atual) => {
-      setUsuario(atual);
-      await aplicarPerfilDe(atual);
+      const requisicao = ++ultimaRequisicao.current;
+      const p = await buscarPerfilSeguro(atual);
+      if (requisicao === ultimaRequisicao.current) {
+        setUsuario(atual);
+        setPerfil(p);
+      }
       setCarregando(false);
     });
-  }, [aplicarPerfilDe]);
+  }, []);
 
   const recarregarPerfil = useCallback(() => aplicarPerfilDe(auth.currentUser), [aplicarPerfilDe]);
 
