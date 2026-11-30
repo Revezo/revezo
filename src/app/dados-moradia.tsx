@@ -73,10 +73,10 @@ export default function DadosMoradiaScreen() {
             <Linha primeira somenteLeitura icone="home" tom="green" rotulo="Nome" titulo={moradia.nome} />
             <Linha somenteLeitura icone="mapPin" tom="blue" rotulo="Endereço" titulo={endereco} />
             <Linha
-              somenteLeitura
               icone="users"
               tom="violet"
               rotulo="Moradores"
+              onPress={() => router.push('/moradores')}
               titulo={membros === null ? '...' : `${totalMoradores} ${totalMoradores === 1 ? 'pessoa' : 'pessoas'}`}
               acessorio={
                 <View style={styles.avatares}>
