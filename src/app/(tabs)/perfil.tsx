@@ -131,7 +131,14 @@ export default function PerfilScreen() {
         {/* Moradia */}
         <RotuloGrupo>MORADIA</RotuloGrupo>
         <Grupo>
-          <Linha primeira icone="home" tom="green" titulo="Dados da moradia" subtitulo="Nome e endereço" />
+          <Linha
+            primeira
+            icone="home"
+            tom="green"
+            titulo="Dados da moradia"
+            subtitulo="Nome e endereço"
+            onPress={() => router.push('/dados-moradia')}
+          />
         </Grupo>
 
         {/* Administração (somente admin) */}

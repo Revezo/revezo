@@ -44,6 +44,8 @@ export function Grupo({ children }: { children: React.ReactNode }) {
 interface LinhaProps {
   titulo: string;
   subtitulo?: string;
+  /** Rótulo pequeno acima do título, para linhas que mostram um dado (ex.: "Endereço"). */
+  rotulo?: string;
   icone?: IconName;
   tom?: Tom;
   /** Sem divisória no topo: a primeira linha do grupo. */
@@ -54,6 +56,8 @@ interface LinhaProps {
   valor?: string;
   /** Qualquer outro elemento antes da seta (ex.: os pontos de peso de uma tarefa). */
   acessorio?: React.ReactNode;
+  /** Só exibe o dado: sem seta e sem toque. */
+  somenteLeitura?: boolean;
   /** Troca a seta por um interruptor. */
   interruptor?: { ligado: boolean; aoMudar: (ligado: boolean) => void };
   /** Título em vermelho, para ações destrutivas. */
@@ -66,12 +70,14 @@ interface LinhaProps {
 export function Linha({
   titulo,
   subtitulo,
+  rotulo,
   icone,
   tom = 'blue',
   primeira,
   destaque,
   valor,
   acessorio,
+  somenteLeitura,
   interruptor,
   perigo,
   desabilitada,
@@ -81,6 +87,7 @@ export function Linha({
     <>
       {icone && <Tile icone={icone} tom={tom} />}
       <View style={styles.texto}>
+        {!!rotulo && <Text style={styles.rotuloDaLinha}>{rotulo}</Text>}
         <Text style={[styles.titulo, perigo && styles.tituloPerigo]}>{titulo}</Text>
         {!!subtitulo && <Text style={styles.subtitulo}>{subtitulo}</Text>}
       </View>
@@ -95,6 +102,10 @@ export function Linha({
   );
 
   const estiloBase = [styles.linha, !primeira && styles.divisoria, desabilitada && styles.desabilitada];
+
+  if (somenteLeitura) {
+    return <View style={estiloBase}>{conteudo}</View>;
+  }
 
   if (interruptor) {
     return (
@@ -184,6 +195,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Bold',
     fontSize: 14.5,
     color: colors.textDark,
+  },
+  rotuloDaLinha: {
+    marginBottom: 1,
+    fontFamily: 'Manrope-Bold',
+    fontSize: 12,
+    color: colors.textMuted,
   },
   tituloPerigo: {
     color: colors.coralFg,
