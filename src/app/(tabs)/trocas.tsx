@@ -8,6 +8,7 @@ import {
   NativeSyntheticEvent,
   RefreshControl,
   ScrollView,
+  ScrollViewInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -171,7 +172,7 @@ function CardPropostaEnviada({ proposta }: { proposta: PropostaTroca }) {
 export default function TrocasScreen() {
   const insets = useSafeAreaInsets();
   const { width: larguraTela } = useWindowDimensions();
-  const carrosselRef = useRef<ScrollView>(null);
+  const carrosselRef = useRef<ScrollViewInstance>(null);
 
   const { usuario, perfil, carregando: carregandoSessao } = useSessao();
   const [abaAtiva, setAbaAtiva] = useState<0 | 1>(0);
