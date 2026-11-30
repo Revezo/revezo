@@ -4,11 +4,10 @@
  */
 
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { FolhaDeslizante, FolhaDeslizanteRef } from '@/components/ui/FolhaDeslizante';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -82,7 +81,7 @@ function Secao({ titulo, descricao, total }: { titulo: string; descricao: string
 }
 
 export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFechar: () => void }) {
-  const insets = useSafeAreaInsets();
+  const folha = useRef<FolhaDeslizanteRef>(null);
   const { usuario, perfil, recarregarPerfil } = useSessao();
   const uid = usuario?.uid;
 
@@ -111,7 +110,7 @@ export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFec
     try {
       await alterarMoradiaAtiva(uid, moradia.id);
       await recarregarPerfil();
-      aoFechar();
+      folha.current?.fechar();
     } catch {
       Alert.alert('Erro', 'Não foi possível trocar de moradia.');
     } finally {
@@ -119,9 +118,9 @@ export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFec
     }
   };
 
+  // Abre a próxima tela só depois que a folha terminou de descer
   const abrir = (rota: '/entrar-moradia' | '/criar-moradia') => {
-    aoFechar();
-    router.push(rota);
+    folha.current?.fechar(() => router.push(rota));
   };
 
   const total = moradias ? moradias.administra.length + moradias.participa.length : 0;
@@ -142,100 +141,77 @@ export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFec
   );
 
   return (
-    <Modal visible={visivel} transparent animationType="fade" onRequestClose={aoFechar} statusBarTranslucent>
-      <Pressable style={styles.fundo} onPress={aoFechar} accessibilityLabel="Fechar" />
-      <Animated.View entering={SlideInDown.duration(260)} style={[styles.folha, { paddingBottom: insets.bottom + 24 }]}>
-        <View style={styles.alca} />
-
+    <FolhaDeslizante
+      ref={folha}
+      visivel={visivel}
+      aoFechar={aoFechar}
+      cabecalho={
         <View style={styles.cabecalho}>
           <View>
             <Text style={styles.titulo}>Suas moradias</Text>
             <Text style={styles.subtitulo}>{total === 1 ? '1 moradia no total' : `${total} moradias no total`}</Text>
           </View>
-          <Pressable style={styles.fechar} onPress={aoFechar} accessibilityRole="button" accessibilityLabel="Fechar">
+          <Pressable
+            style={styles.fechar}
+            onPress={() => folha.current?.fechar()}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar"
+          >
             <AppIcon name="close" size={18} color="#344560" strokeWidth={2.4} />
           </Pressable>
         </View>
+      }
+    >
+      {moradias === null ? (
+        <ActivityIndicator style={styles.carregando} color={colors.primary} />
+      ) : (
+        <ScrollView style={styles.rolagem} showsVerticalScrollIndicator={false}>
+          {moradias.administra.length > 0 && (
+            <>
+              <Secao
+                titulo="Você administra"
+                descricao="Gerencie as tarefas e os moradores."
+                total={moradias.administra.length}
+              />
+              {lista(moradias.administra)}
+            </>
+          )}
+          {moradias.participa.length > 0 && (
+            <>
+              <Secao
+                titulo="Você participa"
+                descricao="Colabore com as tarefas da casa."
+                total={moradias.participa.length}
+              />
+              {lista(moradias.participa)}
+            </>
+          )}
+        </ScrollView>
+      )}
 
-        {moradias === null ? (
-          <ActivityIndicator style={styles.carregando} color={colors.primary} />
-        ) : (
-          <ScrollView style={styles.rolagem} showsVerticalScrollIndicator={false}>
-            {moradias.administra.length > 0 && (
-              <>
-                <Secao
-                  titulo="Você administra"
-                  descricao="Gerencie as tarefas e os moradores."
-                  total={moradias.administra.length}
-                />
-                {lista(moradias.administra)}
-              </>
-            )}
-            {moradias.participa.length > 0 && (
-              <>
-                <Secao
-                  titulo="Você participa"
-                  descricao="Colabore com as tarefas da casa."
-                  total={moradias.participa.length}
-                />
-                {lista(moradias.participa)}
-              </>
-            )}
-          </ScrollView>
-        )}
-
-        <View style={styles.acoes}>
-          <Pressable
-            style={({ pressed }) => [styles.acao, styles.acaoSecundaria, pressed && styles.pressionado]}
-            onPress={() => abrir('/entrar-moradia')}
-            accessibilityRole="button"
-          >
-            <AppIcon name="link" size={18} color={colors.blueFg} strokeWidth={2.2} />
-            <Text style={[styles.acaoTexto, styles.acaoTextoSecundario]}>Entrar com código</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.acao, styles.acaoPrimaria, pressed && styles.pressionado]}
-            onPress={() => abrir('/criar-moradia')}
-            accessibilityRole="button"
-          >
-            <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-            <Text style={styles.acaoTexto}>Criar moradia</Text>
-          </Pressable>
-        </View>
-      </Animated.View>
-    </Modal>
+      <View style={styles.acoes}>
+        <Pressable
+          style={({ pressed }) => [styles.acao, styles.acaoSecundaria, pressed && styles.pressionado]}
+          onPress={() => abrir('/entrar-moradia')}
+          accessibilityRole="button"
+        >
+          <AppIcon name="link" size={18} color={colors.blueFg} strokeWidth={2.2} />
+          <Text style={[styles.acaoTexto, styles.acaoTextoSecundario]}>Entrar com código</Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.acao, styles.acaoPrimaria, pressed && styles.pressionado]}
+          onPress={() => abrir('/criar-moradia')}
+          accessibilityRole="button"
+        >
+          <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
+          <Text style={styles.acaoTexto}>Criar moradia</Text>
+        </Pressable>
+      </View>
+    </FolhaDeslizante>
   );
 }
 
 const styles = StyleSheet.create({
-  fundo: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(11, 27, 51, 0.5)',
-  },
-  folha: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: '88%',
-    paddingTop: 10,
-    paddingHorizontal: 20,
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-  },
-  alca: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#CBD7EA',
-    marginBottom: 16,
-  },
   cabecalho: {
     flexDirection: 'row',
     alignItems: 'flex-start',
