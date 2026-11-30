@@ -1,8 +1,10 @@
 import { User } from 'firebase/auth';
 import {
+  DocumentReference,
   addDoc,
   arrayUnion,
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -35,7 +37,14 @@ export function ehAdministrador(perfil: PerfilUsuario | null): boolean {
   return perfil?.papel === 'admin';
 }
 
-export async function carregarPerfil(usuario: User): Promise<PerfilUsuario | null> {
+/**
+ * @param buscarOutraMoradia Se o usuário não for mais membro da moradia ativa (ex.: ela foi
+ * encerrada), troca para outra moradia dele. Desligado na segunda tentativa, para não repetir.
+ */
+export async function carregarPerfil(
+  usuario: User,
+  buscarOutraMoradia = true,
+): Promise<PerfilUsuario | null> {
   const perfilSnap = await getDoc(doc(db, 'usuarios', usuario.uid));
   if (!perfilSnap.exists()) return null;
 
@@ -45,10 +54,11 @@ export async function carregarPerfil(usuario: User): Promise<PerfilUsuario | nul
 
   // O papel vale dentro da moradia, então a fonte da verdade é o documento de membro.
   const membroSnap = await getDoc(doc(db, 'moradias', moradiaId, 'membros', usuario.uid));
-  const membroDados = membroSnap.exists() ? membroSnap.data() : null;
-  const papel: Papel = (membroDados ? membroDados.papel : dados.papel) === 'admin'
-    ? 'admin'
-    : 'morador';
+  if (!membroSnap.exists()) {
+    return buscarOutraMoradia ? irParaOutraMoradia(usuario) : null;
+  }
+  const membroDados = membroSnap.data();
+  const papel: Papel = membroDados.papel === 'admin' ? 'admin' : 'morador';
 
   const moradiaSnap = await getDoc(doc(db, 'moradias', moradiaId));
   if (papel === 'admin' && moradiaSnap.exists()) {
@@ -60,7 +70,7 @@ export async function carregarPerfil(usuario: User): Promise<PerfilUsuario | nul
   // Nome a ser exibido:
   // Se o usuário inseriu um apelido específico para esta moradia, tem precedência.
   // Caso contrário, usa o nome que ele cadastrou no Firebase (dados.nome ou displayName).
-  const apelidoMoradia = membroDados?.apelido?.trim();
+  const apelidoMoradia = membroDados.apelido?.trim();
   const nomeCadastrado = dados.nome?.trim() || usuario.displayName?.trim();
   const nomeFinal = (apelidoMoradia && apelidoMoradia.length > 0)
     ? apelidoMoradia
@@ -76,6 +86,25 @@ export async function carregarPerfil(usuario: User): Promise<PerfilUsuario | nul
     moradiaNome: moradiaSnap.exists() ? moradiaSnap.data().nome ?? 'Moradia' : 'Moradia',
     papel,
   };
+}
+
+/**
+ * O usuário saiu da moradia ativa (ou ela foi encerrada): abre outra moradia dele, se houver.
+ * Sem nenhuma, limpa a moradia ativa e o app mostra a tela de criar ou entrar com código.
+ */
+async function irParaOutraMoradia(usuario: User): Promise<PerfilUsuario | null> {
+  const { administra, participa } = await buscarMinhasMoradias(usuario.uid);
+  const proxima = [...administra, ...participa][0];
+  if (proxima) {
+    await alterarMoradiaAtiva(usuario.uid, proxima.id);
+    return carregarPerfil(usuario, false);
+  }
+  await setDoc(
+    doc(db, 'usuarios', usuario.uid),
+    { moradiaId: deleteField(), papel: deleteField(), atualizadoEm: serverTimestamp() },
+    { merge: true },
+  );
+  return null;
 }
 
 function gerarStringAleatoria(tamanho: number) {
@@ -379,4 +408,67 @@ export async function gerarNovoCodigoConvite(perfil: PerfilUsuario | null): Prom
   await lote.commit();
 
   return novoCodigo;
+}
+
+/** O Firestore aceita até 500 operações por lote; fica uma folga. */
+const OPERACOES_POR_LOTE = 450;
+
+async function apagarEmLotes(referencias: DocumentReference[]): Promise<void> {
+  for (let inicio = 0; inicio < referencias.length; inicio += OPERACOES_POR_LOTE) {
+    const lote = writeBatch(db);
+    referencias.slice(inicio, inicio + OPERACOES_POR_LOTE).forEach((ref) => lote.delete(ref));
+    await lote.commit();
+  }
+}
+
+/**
+ * Encerra a moradia para todos: apaga trocas, tarefas dos ciclos, ciclos, tarefas, o convite,
+ * os moradores e a moradia. As fotos de comprovação ficam no R2. Só administradores, e só
+ * depois de digitar o nome da moradia.
+ *
+ * A ordem importa: o documento de membro do admin e a moradia saem por último, para ele
+ * continuar admin até o fim. Se algo falhar no meio, dá para tentar de novo.
+ */
+export async function encerrarMoradia(perfil: PerfilUsuario | null, nomeDigitado: string): Promise<void> {
+  if (!perfil || !ehAdministrador(perfil)) {
+    throw new Error('Apenas administradores da moradia podem encerrá-la.');
+  }
+  const { moradiaId, uid } = perfil;
+  const moradiaRef = doc(db, 'moradias', moradiaId);
+  const moradiaSnap = await getDoc(moradiaRef);
+  const dados = moradiaSnap.data();
+  if (!dados) throw new Error('Moradia não encontrada.');
+  if (!nomeConfere(nomeDigitado, dados.nome ?? '')) {
+    throw new Error('O nome digitado não é o da moradia.');
+  }
+
+  const daMoradia = async (colecao: string) =>
+    (await getDocs(query(collection(db, colecao), where('moradiaId', '==', moradiaId)))).docs.map((d) => d.ref);
+
+  const [trocas, instancias, ciclos, tarefas, membrosSnap] = await Promise.all([
+    daMoradia('trocas'),
+    daMoradia('instancias_tarefa'),
+    daMoradia('ciclos'),
+    daMoradia('tarefas'),
+    getDocs(collection(db, 'moradias', moradiaId, 'membros')),
+  ]);
+  const outrosMembros = membrosSnap.docs.filter((d) => d.id !== uid).map((d) => d.ref);
+  const convite = dados.codigoConvite ? [doc(db, 'convites', dados.codigoConvite)] : [];
+
+  await apagarEmLotes([
+    ...trocas,
+    ...instancias,
+    ...ciclos,
+    ...tarefas,
+    ...convite,
+    ...outrosMembros,
+    moradiaRef,
+    doc(db, 'moradias', moradiaId, 'membros', uid),
+  ]);
+}
+
+/** Compara o nome digitado com o da moradia, sem diferenciar maiúsculas e espaços nas pontas. */
+export function nomeConfere(digitado: string, nomeDaMoradia: string): boolean {
+  const normalizar = (texto: string) => texto.trim().toLocaleLowerCase('pt-BR');
+  return normalizar(digitado) !== '' && normalizar(digitado) === normalizar(nomeDaMoradia);
 }
