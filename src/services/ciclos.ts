@@ -41,7 +41,7 @@ import {
 // ---------------------------------------------------------------------------
 
 /**
- * Busca todos os membros de uma moradia para o sorteio.
+ * Busca os membros da moradia que participam do sorteio.
  */
 export async function buscarMembrosParaSorteio(moradiaId: string): Promise<MembroParaSorteio[]> {
   const snapshot = await getDocs(collection(db, 'moradias', moradiaId, 'membros'));
@@ -49,6 +49,8 @@ export async function buscarMembrosParaSorteio(moradiaId: string): Promise<Membr
 
   snapshot.forEach((docSnap) => {
     const dados = docSnap.data();
+    // Quem o admin tirou do sorteio continua na moradia, mas não recebe tarefas
+    if (dados.participaDoSorteio === false) return;
     // Usa apelido se disponÃ­vel, senÃ£o nome do doc de usuÃ¡rio (fallback para uid)
     membros.push({
       uid: docSnap.id,

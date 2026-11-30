@@ -159,6 +159,7 @@ export default function PerfilScreen() {
                 tom="green"
                 titulo="Gestão de moradores"
                 subtitulo="Remover moradores dos próximos sorteios"
+                onPress={() => router.push('/gestao-moradores')}
               />
               <Linha
                 icone="crown"

@@ -1,6 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
@@ -16,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { carregarRankingMoradia, DadosRanking, MoradorRanking } from '@/services/ranking';
@@ -23,46 +22,6 @@ import { carregarRankingMoradia, DadosRanking, MoradorRanking } from '@/services
 // ---------------------------------------------------------------------------
 // Componentes Visuais
 // ---------------------------------------------------------------------------
-
-function AvatarMorador({
-  nome,
-  fotoUrl,
-  tamanho = 44,
-  fontSize = 16,
-}: {
-  nome: string;
-  fotoUrl?: string;
-  tamanho?: number;
-  fontSize?: number;
-}) {
-  const inicial = nome.trim().charAt(0).toUpperCase() || 'M';
-  const raio = tamanho / 2;
-
-  if (fotoUrl) {
-    return (
-      <Image
-        source={{ uri: fotoUrl }}
-        style={{ width: tamanho, height: tamanho, borderRadius: raio }}
-        contentFit="cover"
-        transition={150}
-      />
-    );
-  }
-
-  return (
-    <LinearGradient
-      colors={['#8FD0FF', '#2B7FFF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[
-        styles.avatarFallback,
-        { width: tamanho, height: tamanho, borderRadius: raio },
-      ]}
-    >
-      <Text style={[styles.avatarFallbackText, { fontSize }]}>{inicial}</Text>
-    </LinearGradient>
-  );
-}
 
 const MEDALHA_POR_POSICAO: Record<
   number,
@@ -424,15 +383,6 @@ const styles = StyleSheet.create({
   },
 
   // Avatar fallback
-  avatarFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    fontFamily: 'Sora-Bold',
-    color: '#FFFFFF',
-  },
-
   // Hero Card (usuário logado)
   heroCard: {
     backgroundColor: '#FFFFFF',

@@ -106,11 +106,11 @@ export async function atualizarTarefa(
 }
 
 /**
- * Roda o motor de rotação depois de uma mudança nas tarefas.
+ * Roda o motor de rotação depois de uma mudança nas tarefas ou nos participantes.
  * Ciclos já publicados são mantidos; só os restantes são sorteados de novo.
- * Se o motor falhar, a mudança na tarefa não é desfeita.
+ * Se o motor falhar, a mudança que o disparou não é desfeita.
  */
-async function reSortear(moradiaId: string, motivo: string): Promise<void> {
+export async function reSortear(moradiaId: string, motivo: string): Promise<void> {
   try {
     const tarefas = await listarTarefas(moradiaId);
     await rodarMotorRotacao(moradiaId, tarefas);
