@@ -308,7 +308,7 @@ export async function alterarMoradiaAtiva(uid: string, moradiaId: string) {
 
 export async function buscarMoradiaPorId(
   moradiaId: string,
-): Promise<{ id: string; nome: string; endereco?: string } | null> {
+): Promise<{ id: string; nome: string; endereco?: string; codigoConvite?: string } | null> {
   const snap = await getDoc(doc(db, 'moradias', moradiaId));
   if (!snap.exists()) return null;
   const d = snap.data();
@@ -316,5 +316,6 @@ export async function buscarMoradiaPorId(
     id: snap.id,
     nome: d.nome ?? 'Moradia',
     endereco: d.endereco || '',
+    codigoConvite: d.codigoConvite || '',
   };
 }

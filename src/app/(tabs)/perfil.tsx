@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import { signOut } from 'firebase/auth';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -19,7 +19,7 @@ import { AppIcon, IconName } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
-import { ehAdministrador } from '@/services/moradia';
+import { buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 
 type Tom = 'blue' | 'green' | 'amber' | 'violet';
 
@@ -58,10 +58,12 @@ interface LinhaProps {
   titulo: string;
   subtitulo?: string;
   primeira?: boolean;
+  /** Texto curto exibido num chip antes da seta (ex.: o código de convite). */
+  destaque?: string;
   onPress?: () => void;
 }
 
-function Linha({ icone, tom, titulo, subtitulo, primeira, onPress }: LinhaProps) {
+function Linha({ icone, tom, titulo, subtitulo, primeira, destaque, onPress }: LinhaProps) {
   return (
     <Pressable
       style={({ pressed }) => [styles.row, !primeira && styles.rowDivisor, pressed && styles.rowPressionada]}
@@ -74,6 +76,11 @@ function Linha({ icone, tom, titulo, subtitulo, primeira, onPress }: LinhaProps)
         <Text style={styles.rowTitle}>{titulo}</Text>
         {subtitulo && <Text style={styles.rowSub}>{subtitulo}</Text>}
       </View>
+      {!!destaque && (
+        <View style={styles.destaque}>
+          <Text style={styles.destaqueText}>{destaque}</Text>
+        </View>
+      )}
       <AppIcon name="chevronRight" size={18} color={colors.iconMuted} strokeWidth={2.2} />
     </Pressable>
   );
@@ -89,13 +96,34 @@ export default function PerfilScreen() {
 
   // Ainda local: a persistência da gamificação na moradia virá numa próxima etapa
   const [gamificacao, setGamificacao] = useState(true);
+  // Guarda de qual moradia o código veio, para não mostrar o de outra após trocar de moradia
+  const [convite, setConvite] = useState<{ moradiaId: string; codigo: string } | null>(null);
+
+  const moradiaId = perfil?.moradiaId;
+  const admin = ehAdministrador(perfil);
+  const codigoConvite = convite && convite.moradiaId === moradiaId ? convite.codigo : '';
+
+  // O código de convite só aparece para o admin, então só ele busca a moradia
+  useEffect(() => {
+    if (!moradiaId || !admin) return;
+    let ativo = true;
+    buscarMoradiaPorId(moradiaId)
+      .then((moradia) => {
+        if (ativo) setConvite({ moradiaId, codigo: moradia?.codigoConvite ?? '' });
+      })
+      .catch(() => {
+        // Sem o código, a linha aparece sem o chip
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [moradiaId, admin]);
 
   if (carregando) return <View style={styles.container} />;
   // Ao sair da conta, volta para a tela de boas-vindas (criar conta / entrar)
   if (!usuario) return <Redirect href="/boas-vindas" />;
   if (!perfil) return <Redirect href="/" />;
 
-  const admin = ehAdministrador(perfil);
   const nomeExibicao = (perfil.apelido || perfil.nome || 'Morador').trim();
   const inicial = nomeExibicao.charAt(0).toUpperCase();
 
@@ -173,6 +201,12 @@ export default function PerfilScreen() {
           <Linha icone="info" tom="green" titulo="Sobre o app" />
         </View>
 
+        {/* Moradia */}
+        <Text style={styles.groupLabel}>MORADIA</Text>
+        <View style={styles.group}>
+          <Linha primeira icone="home" tom="green" titulo="Dados da moradia" subtitulo="Nome e endereço" />
+        </View>
+
         {/* Administração (somente admin) */}
         {admin && (
           <>
@@ -180,6 +214,13 @@ export default function PerfilScreen() {
             <View style={styles.group}>
               <Linha
                 primeira
+                icone="key"
+                tom="blue"
+                titulo="Código de convite"
+                subtitulo="Copiar e compartilhar"
+                destaque={codigoConvite}
+              />
+              <Linha
                 icone="tasks"
                 tom="blue"
                 titulo="Gestão de tarefas"
@@ -417,6 +458,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-SemiBold',
     fontSize: 12,
     color: colors.textMuted,
+  },
+
+  destaque: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: '#EEF3FB',
+    justifyContent: 'center',
+  },
+  destaqueText: {
+    fontFamily: 'Sora-Bold',
+    fontSize: 12.5,
+    letterSpacing: 0.6,
+    color: '#1D3E80',
   },
 
   // Encerrar moradia
