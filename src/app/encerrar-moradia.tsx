@@ -45,8 +45,20 @@ export default function EncerrarMoradiaScreen() {
   if (total === 1) textoMoradores = 'O morador perde o acesso';
   else if (total !== undefined) textoMoradores = `Os ${total} moradores perdem o acesso`;
 
-  const encerrar = async () => {
+  /** Última chance antes de apagar: o botão da tela só abre esta confirmação. */
+  const confirmarEncerramento = () => {
     if (!confirmado) return;
+    Alert.alert(
+      'Tem certeza?',
+      `${nomeMoradia} será encerrada para todos os moradores. Essa ação não pode ser desfeita.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Encerrar', style: 'destructive', onPress: encerrar },
+      ],
+    );
+  };
+
+  const encerrar = async () => {
     setEncerrando(true);
     try {
       await encerrarMoradia(perfil, digitado);
@@ -109,7 +121,7 @@ export default function EncerrarMoradiaScreen() {
 
       <Pressable
         style={[styles.botaoEncerrar, (!confirmado || encerrando) && styles.botaoEncerrarDesligado]}
-        onPress={encerrar}
+        onPress={confirmarEncerramento}
         disabled={!confirmado || encerrando}
         accessibilityRole="button"
         accessibilityState={{ disabled: !confirmado || encerrando }}
