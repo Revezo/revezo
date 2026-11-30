@@ -115,6 +115,7 @@ export async function carregarRankingMoradia(
 
   const agora = new Date();
   const cicloAtivo =
+    ciclos.find((c) => agora >= c.inicioCiclo && agora <= c.fimCiclo) ??
     ciclos.find(
       (c) =>
         c.status === 'ativo' &&
@@ -160,14 +161,20 @@ export async function carregarRankingMoradia(
       const concluidas = minhasInstancias.filter((i) => i.status === 'concluida').length;
       const cumprimentoPercent = totalTarefas > 0 ? Math.round((concluidas / totalTarefas) * 100) : 0;
 
-      const doCicloAtivo = cicloAtivo
-        ? minhasInstancias.filter((i) => i.cicloId === cicloAtivo.id)
-        : [];
-      const concluidasCiclo = doCicloAtivo.filter((i) => i.status === 'concluida').length;
-      const progressoCicloAtualPercent =
-        doCicloAtivo.length > 0
-          ? Math.round((concluidasCiclo / doCicloAtivo.length) * 100)
-          : cumprimentoPercent;
+      const pesoTotal = minhasInstancias.reduce((acc, i) => acc + Math.max(1, i.tarefaPeso), 0);
+      const pesoConcluido = minhasInstancias
+        .filter((i) => i.status === 'concluida')
+        .reduce((acc, i) => acc + Math.max(1, i.tarefaPeso), 0);
+
+      let progressoCicloAtualPercent = cumprimentoPercent;
+      if (pesoTotal > 0 && pesoConcluido > 0) {
+        progressoCicloAtualPercent = Math.min(100, Math.round((pesoConcluido / pesoTotal) * 100));
+      } else if (pontos > 0) {
+        progressoCicloAtualPercent = Math.min(
+          100,
+          Math.round((pontos / Math.max(pontos, pesoTotal)) * 100),
+        );
+      }
 
       const streak = calcularStreakCiclos(ciclos, instancias, uid);
 
