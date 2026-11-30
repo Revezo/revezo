@@ -29,7 +29,8 @@ export type IconName =
   | 'tasks'
   | 'crown'
   | 'camera'
-  | 'arrowLeft';
+  | 'arrowLeft'
+  | 'key';
 
 export interface IconProps {
   name: IconName;
@@ -399,6 +400,19 @@ export function AppIcon({
           />
           <Path
             d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'key':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Circle cx={8} cy={15} r={4} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
