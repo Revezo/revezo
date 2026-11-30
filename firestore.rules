@@ -21,6 +21,14 @@ service cloud.firestore {
         get(/databases/$(database)/documents/moradias/$(moradiaId)/membros/$(request.auth.uid)).data.papel == 'admin';
     }
 
+    // Papel que o próprio usuário pode gravar no seu documento de membro:
+    // 'morador' sempre; 'admin' só quem criou a moradia (ao criar ou ao voltar por código).
+    function papelValidoParaSi(moradiaId) {
+      return request.resource.data.papel == 'morador' ||
+        (request.resource.data.papel == 'admin' &&
+         get(/databases/$(database)/documents/moradias/$(moradiaId)).data.criadaPor == request.auth.uid);
+    }
+
     // -------------------------------------------------------------------------
     // Usuários
     // -------------------------------------------------------------------------
@@ -42,7 +50,22 @@ service cloud.firestore {
 
       match /membros/{uid} {
         allow read: if ehMembroDaMoradia(moradiaId);
-        allow write: if ehAdminDaMoradia(moradiaId) || request.auth.uid == uid;
+
+        // O admin gerencia qualquer morador. O próprio morador cuida dos dados
+        // dele (apelido, pontos...), mas não escolhe o papel nem sai do sorteio sozinho.
+        allow create: if ehAdminDaMoradia(moradiaId) ||
+          (request.auth.uid == uid &&
+           papelValidoParaSi(moradiaId) &&
+           !('participaDoSorteio' in request.resource.data));
+
+        allow update: if ehAdminDaMoradia(moradiaId) ||
+          (request.auth.uid == uid &&
+           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['participaDoSorteio']) &&
+           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['papel']) ||
+            papelValidoParaSi(moradiaId)));
+
+        // Sair da moradia (o próprio morador) ou ser removido (pelo admin)
+        allow delete: if ehAdminDaMoradia(moradiaId) || request.auth.uid == uid;
       }
     }
 
