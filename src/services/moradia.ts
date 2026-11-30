@@ -50,6 +50,11 @@ export async function carregarPerfil(usuario: User): Promise<PerfilUsuario | nul
     : 'morador';
 
   const moradiaSnap = await getDoc(doc(db, 'moradias', moradiaId));
+  if (papel === 'admin' && moradiaSnap.exists()) {
+    await garantirConvite(moradiaId, moradiaSnap.data()).catch((erro) => {
+      console.warn('Não foi possível registrar o convite da moradia:', erro);
+    });
+  }
 
   // Nome a ser exibido:
   // Se o usuário inseriu um apelido específico para esta moradia, tem precedência.
@@ -88,16 +93,27 @@ async function gerarCodigoConviteUnico(): Promise<string> {
   while (!codigoUnico) {
     codigo = `MOR-${gerarStringAleatoria(4)}`;
     
-    const moradiasRef = collection(db, 'moradias');
-    const q = query(moradiasRef, where('codigoConvite', '==', codigo));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      codigoUnico = true; 
-    }
+    const convite = await getDoc(doc(db, 'convites', codigo));
+    codigoUnico = !convite.exists();
   }
 
   return codigo;
+}
+
+/** Liga o código de convite à moradia, para quem tiver o código conseguir entrar. */
+async function registrarConvite(codigo: string, moradiaId: string, criadaPor: string): Promise<void> {
+  await setDoc(doc(db, 'convites', codigo), { moradiaId, criadaPor });
+}
+
+/**
+ * Moradias criadas antes da coleção de convites não têm o documento do código.
+ * Quando um admin abre o app, o convite é criado e o código volta a funcionar.
+ */
+async function garantirConvite(moradiaId: string, dadosMoradia: Record<string, any>): Promise<void> {
+  const codigo = dadosMoradia.codigoConvite;
+  if (typeof codigo !== 'string' || !codigo) return;
+  const convite = await getDoc(doc(db, 'convites', codigo));
+  if (!convite.exists()) await registrarConvite(codigo, moradiaId, dadosMoradia.criadaPor ?? '');
 }
 
 /** Cria a moradia e torna quem criou o administrador dela. */
@@ -142,6 +158,8 @@ export async function criarMoradiaComoAdmin(
     entrouEm: serverTimestamp(),
   });
 
+  await registrarConvite(codigoConvite, moradiaRef.id, usuario.uid);
+
   await setDoc(
     doc(db, 'usuarios', usuario.uid),
     {
@@ -179,20 +197,15 @@ export async function entrarMoradiaComCodigo(
     throw new Error('Código inválido. Verifique o código e tente novamente.');
   }
 
-  const moradiasRef = collection(db, 'moradias');
-  const q = query(moradiasRef, where('codigoConvite', '==', codigoFormatado));
-  const querySnapshot = await getDocs(q);
-
-  if (querySnapshot.empty) {
+  // O convite aponta a moradia do código; a busca direta em moradias não é permitida
+  const conviteSnap = await getDoc(doc(db, 'convites', codigoFormatado));
+  if (!conviteSnap.exists()) {
     throw new Error('Código inválido. Verifique o código e tente novamente.');
   }
-
-  const moradiaDoc = querySnapshot.docs[0];
-  const moradiaId = moradiaDoc.id;
-  const dadosMoradia = moradiaDoc.data();
+  const { moradiaId, criadaPor } = conviteSnap.data() as { moradiaId: string; criadaPor: string };
 
   // Papel do usuário ao entrar por código: morador (a não ser que ele seja o criador original da moradia)
-  const ehCriador = dadosMoradia.criadaPor === usuario.uid;
+  const ehCriador = criadaPor === usuario.uid;
   const papel: Papel = ehCriador ? 'admin' : 'morador';
 
   const apelidoInformado = apelido.trim();
@@ -204,12 +217,8 @@ export async function entrarMoradiaComCodigo(
   const nomePadrao = nomeCadastrado || usuario.displayName?.trim() || (usuario.email?.split('@')[0] ?? 'Morador');
   const nomeUsuario = apelidoInformado || nomePadrao;
 
-  // 1. Garante que o UID do usuário esteja na lista membrosIds da moradia
-  await updateDoc(doc(db, 'moradias', moradiaId), {
-    membrosIds: arrayUnion(usuario.uid),
-  });
-
-  // 2. Registra o membro na subcoleção de membros (preserva pontos caso já tenha feito parte)
+  // 1. Registra o membro na subcoleção de membros (preserva pontos caso já tenha feito parte).
+  //    O código informado vai junto: é ele que autoriza a entrada nas regras do Firestore.
   const membroRef = doc(db, 'moradias', moradiaId, 'membros', usuario.uid);
   const membroExistente = await getDoc(membroRef);
   const jaTemPontosNaMoradia =
@@ -221,11 +230,19 @@ export async function entrarMoradiaComCodigo(
       papel,
       apelido: apelidoInformado,
       email: usuario.email ?? null,
+      codigoConvite: codigoFormatado,
       ...(jaTemPontosNaMoradia ? {} : { pontosAcumulados: 0 }),
       entrouEm: serverTimestamp(),
     },
     { merge: true },
   );
+
+  // 2. Já como membro, entra na lista membrosIds da moradia
+  const moradiaRef = doc(db, 'moradias', moradiaId);
+  await updateDoc(moradiaRef, {
+    membrosIds: arrayUnion(usuario.uid),
+  });
+  const moradiaSnap = await getDoc(moradiaRef);
 
   // 3. Atualiza o perfil e moradia ativa do usuário
   await setDoc(
@@ -247,7 +264,7 @@ export async function entrarMoradiaComCodigo(
     nomeCadastro: nomeCadastrado || nomeUsuario,
     apelido: apelidoInformado || undefined,
     moradiaId,
-    moradiaNome: dadosMoradia.nome ?? 'Moradia',
+    moradiaNome: moradiaSnap.data()?.nome ?? 'Moradia',
     papel,
   };
 

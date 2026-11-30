@@ -91,7 +91,7 @@ export async function buscarTarefasElegiveisParaTroca(
   }
   if (!ciclo) return null;
 
-  const todas = await buscarInstanciasDoCiclo(ciclo.id);
+  const todas = await buscarInstanciasDoCiclo(moradiaId, ciclo.id);
   const pendentes = todas.filter((i) => i.status === 'pendente');
 
   return {
@@ -278,6 +278,7 @@ export async function aceitarTroca(trocaId: string, uidDestinatario: string): Pr
     transaction.update(solicitadaRef, {
       usuarioId: troca.proponenteId,
       usuarioNome: troca.proponenteNome,
+      ultimaTrocaId: trocaId,
     });
     transaction.update(trocaRef, {
       status: 'aceita' as StatusTroca,

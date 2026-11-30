@@ -194,7 +194,7 @@ export default function CiclosScreen() {
 
 
       if (ativo) {
-        const lista = await buscarInstanciasDoCiclo(ativo.id);
+        const lista = await buscarInstanciasDoCiclo(perfil.moradiaId, ativo.id);
         setInstancias(lista);
       } else {
         setInstancias([]);

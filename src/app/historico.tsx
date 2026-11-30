@@ -99,7 +99,7 @@ export default function HistoricoListaScreen() {
 
       const listaComResumo: CicloResumoItem[] = await Promise.all(
         docsHistorico.map(async (ciclo) => {
-          const instancias = await buscarInstanciasDoCiclo(ciclo.id);
+          const instancias = await buscarInstanciasDoCiclo(perfil.moradiaId, ciclo.id);
           const total = instancias.length;
           const concluidas = instancias.filter((i) => i.status === 'concluida').length;
           const percentual = total > 0 ? Math.round((concluidas / total) * 100) : 0;

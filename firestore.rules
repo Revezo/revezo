@@ -1,5 +1,6 @@
 rules_version = '2';
 
+// Regras do Revezo. Os testes ficam em firestore-tests/ e rodam com `npm run test:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -11,31 +12,58 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function caminhoDoMembro(moradiaId, uid) {
+      return /databases/$(database)/documents/moradias/$(moradiaId)/membros/$(uid);
+    }
+
     function ehMembroDaMoradia(moradiaId) {
-      return estaAutenticado() &&
-        exists(/databases/$(database)/documents/moradias/$(moradiaId)/membros/$(request.auth.uid));
+      return estaAutenticado() && exists(caminhoDoMembro(moradiaId, request.auth.uid));
     }
 
     function ehAdminDaMoradia(moradiaId) {
-      return estaAutenticado() &&
-        get(/databases/$(database)/documents/moradias/$(moradiaId)/membros/$(request.auth.uid)).data.papel == 'admin';
+      return ehMembroDaMoradia(moradiaId) &&
+        get(caminhoDoMembro(moradiaId, request.auth.uid)).data.papel == 'admin';
     }
 
-    // Papel que o próprio usuário pode gravar no seu documento de membro:
-    // 'morador' sempre; 'admin' só quem criou a moradia (ao criar ou ao voltar por código).
-    function papelValidoParaSi(moradiaId) {
-      return request.resource.data.papel == 'morador' ||
-        (request.resource.data.papel == 'admin' &&
-         get(/databases/$(database)/documents/moradias/$(moradiaId)).data.criadaPor == request.auth.uid);
+    function moradia(moradiaId) {
+      return get(/databases/$(database)/documents/moradias/$(moradiaId)).data;
+    }
+
+    function ehCriadorDaMoradia(moradiaId) {
+      return moradia(moradiaId).criadaPor == request.auth.uid;
+    }
+
+    /** Campos alterados por este update. */
+    function camposAlterados() {
+      return request.resource.data.diff(resource.data).affectedKeys();
     }
 
     // -------------------------------------------------------------------------
-    // Usuários
+    // Usuários (nome e moradia ativa de cada conta)
     // -------------------------------------------------------------------------
 
     match /usuarios/{uid} {
+      // Outros moradores precisam do nome de cadastro para exibir na moradia
       allow read: if estaAutenticado();
       allow write: if request.auth.uid == uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Convites: código -> moradia
+    // Quem tem o código lê só aquele documento; ninguém lista os convites.
+    // -------------------------------------------------------------------------
+
+    match /convites/{codigo} {
+      allow get: if estaAutenticado();
+      allow list: if false;
+
+      // Quem criou a moradia (ao criar) ou um admin dela grava o convite do código atual
+      allow create, update: if estaAutenticado() &&
+        (ehCriadorDaMoradia(request.resource.data.moradiaId) ||
+         ehAdminDaMoradia(request.resource.data.moradiaId)) &&
+        moradia(request.resource.data.moradiaId).codigoConvite == codigo;
+
+      allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
     }
 
     // -------------------------------------------------------------------------
@@ -43,26 +71,51 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /moradias/{moradiaId} {
-      allow read: if ehMembroDaMoradia(moradiaId);
-      allow create: if estaAutenticado();
-      allow update: if ehAdminDaMoradia(moradiaId);
+      // get: membro da moradia. list: só a busca "minhas moradias" (membrosIds contém o uid).
+      allow get: if ehMembroDaMoradia(moradiaId) ||
+        (estaAutenticado() && request.auth.uid in resource.data.membrosIds);
+      allow list: if estaAutenticado() && request.auth.uid in resource.data.membrosIds;
+
+      allow create: if estaAutenticado() &&
+        request.resource.data.criadaPor == request.auth.uid &&
+        request.resource.data.membrosIds == [request.auth.uid];
+
+      // Admin edita tudo. Quem acabou de entrar (já tem o documento de membro)
+      // só se acrescenta em membrosIds.
+      allow update: if ehAdminDaMoradia(moradiaId) ||
+        (ehMembroDaMoradia(moradiaId) &&
+         camposAlterados().hasOnly(['membrosIds']) &&
+         request.resource.data.membrosIds.hasAll(resource.data.membrosIds) &&
+         request.resource.data.membrosIds.removeAll(resource.data.membrosIds) == [request.auth.uid]);
+
       allow delete: if ehAdminDaMoradia(moradiaId);
 
-      match /membros/{uid} {
-        allow read: if ehMembroDaMoradia(moradiaId);
+      // Papel que o próprio usuário pode gravar no seu documento de membro:
+      // 'morador' sempre; 'admin' só quem criou a moradia.
+      function papelValidoParaSi() {
+        return request.resource.data.papel == 'morador' ||
+          (request.resource.data.papel == 'admin' && ehCriadorDaMoradia(moradiaId));
+      }
 
-        // O admin gerencia qualquer morador. O próprio morador cuida dos dados
-        // dele (apelido, pontos...), mas não escolhe o papel nem sai do sorteio sozinho.
+      match /membros/{uid} {
+        // O próprio usuário lê o seu (inclusive para saber se já fez parte da moradia)
+        allow read: if ehMembroDaMoradia(moradiaId) || request.auth.uid == uid;
+
+        // Entrar na moradia: quem criou, ou quem informa o código de convite atual.
+        // O admin também pode criar documentos de membro.
         allow create: if ehAdminDaMoradia(moradiaId) ||
           (request.auth.uid == uid &&
-           papelValidoParaSi(moradiaId) &&
-           !('participaDoSorteio' in request.resource.data));
+           papelValidoParaSi() &&
+           !('participaDoSorteio' in request.resource.data) &&
+           (ehCriadorDaMoradia(moradiaId) ||
+            request.resource.data.codigoConvite == moradia(moradiaId).codigoConvite));
 
+        // O próprio morador cuida dos dados dele (apelido, pontos, melhor posição),
+        // mas não escolhe o papel nem sai do sorteio sozinho.
         allow update: if ehAdminDaMoradia(moradiaId) ||
           (request.auth.uid == uid &&
-           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['participaDoSorteio']) &&
-           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['papel']) ||
-            papelValidoParaSi(moradiaId)));
+           !camposAlterados().hasAny(['participaDoSorteio']) &&
+           (!camposAlterados().hasAny(['papel']) || papelValidoParaSi()));
 
         // Sair da moradia (o próprio morador) ou ser removido (pelo admin)
         allow delete: if ehAdminDaMoradia(moradiaId) || request.auth.uid == uid;
@@ -70,14 +123,18 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Tarefas
+    // Tarefas (cadastro feito pelo admin)
     // -------------------------------------------------------------------------
 
     match /tarefas/{tarefaId} {
       allow read: if ehMembroDaMoradia(resource.data.moradiaId);
       allow create: if ehAdminDaMoradia(request.resource.data.moradiaId);
-      allow update: if ehAdminDaMoradia(resource.data.moradiaId);
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
+
+      // Morador só registra conclusão e fotos; o resto é do admin
+      allow update: if ehAdminDaMoradia(resource.data.moradiaId) ||
+        (ehMembroDaMoradia(resource.data.moradiaId) &&
+         camposAlterados().hasOnly(['status', 'concluidaEm', 'fotos']));
     }
 
     // -------------------------------------------------------------------------
@@ -85,49 +142,64 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
 
     match /ciclos/{cicloId} {
-      // Qualquer membro da moradia pode ler os ciclos
       allow read: if ehMembroDaMoradia(resource.data.moradiaId);
-      // Apenas admins podem criar/modificar ciclos (o motor roda pelo admin)
+      // O motor de rotação roda pelo admin
       allow create: if ehAdminDaMoradia(request.resource.data.moradiaId);
-      allow update: if ehAdminDaMoradia(resource.data.moradiaId);
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
+
+      // Qualquer morador atualiza o status (ativo/encerrado) ao abrir o app
+      allow update: if ehAdminDaMoradia(resource.data.moradiaId) ||
+        (ehMembroDaMoradia(resource.data.moradiaId) && camposAlterados().hasOnly(['status']));
     }
 
     // -------------------------------------------------------------------------
-    // Instâncias de Tarefa (atribuição M2M morador ↔ tarefa por ciclo)
+    // Instâncias de tarefa (quem faz cada tarefa em cada ciclo)
     // -------------------------------------------------------------------------
 
     match /instancias_tarefa/{instanciaId} {
-      // Qualquer membro da moradia pode ler instâncias (para visão geral)
       allow read: if ehMembroDaMoradia(resource.data.moradiaId);
-
-      // Apenas admins podem criar/excluir instâncias (gerado pelo motor)
       allow create: if ehAdminDaMoradia(request.resource.data.moradiaId);
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
 
-      // O próprio morador pode atualizar SUA instância (marcar como concluída, adicionar fotos)
-      // Admins também podem atualizar qualquer instância
-      // Durante uma troca pendente, o destinatário pode assumir a instância oferecida pelo proponente
-      allow update: if ehMembroDaMoradia(resource.data.moradiaId) &&
-        (request.auth.uid == resource.data.usuarioId ||
-         ehAdminDaMoradia(resource.data.moradiaId) ||
-         (request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['usuarioId', 'usuarioNome', 'ultimaTrocaId']) &&
-          request.resource.data.usuarioId == request.auth.uid &&
-          request.resource.data.ultimaTrocaId is string &&
-          get(/databases/$(database)/documents/trocas/$(request.resource.data.ultimaTrocaId)).data.destinatarioId == request.auth.uid &&
-          get(/databases/$(database)/documents/trocas/$(request.resource.data.ultimaTrocaId)).data.instanciaOrigemId == instanciaId &&
-          get(/databases/$(database)/documents/trocas/$(request.resource.data.ultimaTrocaId)).data.status == 'pendente'));
+      // Troca pendente em que esta instância vai para quem está escrevendo
+      // (o destinatário aceitando a troca)
+      function trocaQueEntregaParaMim(trocaId) {
+        let troca = get(/databases/$(database)/documents/trocas/$(trocaId)).data;
+        return troca.status == 'pendente' &&
+          troca.destinatarioId == request.auth.uid &&
+          (
+            // A tarefa oferecida passa do proponente para o destinatário
+            (troca.instanciaOrigemId == instanciaId &&
+             request.resource.data.usuarioId == request.auth.uid) ||
+            // A tarefa pedida passa do destinatário para o proponente
+            (troca.instanciaSolicitadaId == instanciaId &&
+             resource.data.usuarioId == request.auth.uid &&
+             request.resource.data.usuarioId == troca.proponenteId)
+          );
+      }
+
+      allow update: if ehAdminDaMoradia(resource.data.moradiaId) ||
+        (ehMembroDaMoradia(resource.data.moradiaId) &&
+         (
+           // O responsável conclui a própria tarefa e envia fotos
+           (request.auth.uid == resource.data.usuarioId &&
+            camposAlterados().hasOnly(['status', 'concluidaEm', 'fotos'])) ||
+           // Aceite de troca: troca o responsável, sempre apontando a troca que autoriza
+           (camposAlterados().hasOnly(['usuarioId', 'usuarioNome', 'ultimaTrocaId']) &&
+            request.resource.data.ultimaTrocaId is string &&
+            trocaQueEntregaParaMim(request.resource.data.ultimaTrocaId))
+         ));
     }
 
     // -------------------------------------------------------------------------
-    // Trocas de Tarefas (propostas cegas entre moradores no ciclo atual)
+    // Trocas de tarefas (propostas entre moradores no ciclo atual)
     // -------------------------------------------------------------------------
 
     match /trocas/{trocaId} {
       allow read: if ehMembroDaMoradia(resource.data.moradiaId);
       allow create: if ehMembroDaMoradia(request.resource.data.moradiaId) &&
-        request.auth.uid == request.resource.data.proponenteId;
+        request.auth.uid == request.resource.data.proponenteId &&
+        request.resource.data.status == 'pendente';
       allow update: if ehMembroDaMoradia(resource.data.moradiaId) &&
         (request.auth.uid == resource.data.destinatarioId ||
          request.auth.uid == resource.data.proponenteId ||
