@@ -21,6 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '../../firebaseConfig';
 import { buscarInstanciasDoCiclo, docParaCiclo, ultimoDiaDoCiclo } from '../../services/ciclos';
+import { estaAtrasada } from '../../services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '../../types/ciclo';
 
 // ---------------------------------------------------------------------------
@@ -77,7 +78,7 @@ function StatusBadgeItem({ status }: { status: StatusInstancia }) {
   if (status === 'atrasada') {
     return (
       <View style={[styles.badgeBase, styles.badgeAtrasado]}>
-        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasado</Text>
+        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasada</Text>
       </View>
     );
   }
@@ -106,7 +107,8 @@ function TarefaAccordionItem({ instancia }: { instancia: InstanciaTarefa }) {
         </Text>
       </View>
 
-      <StatusBadgeItem status={instancia.status} />
+      {/* Mesma regra das outras telas: pendente com o prazo vencido é atrasada */}
+      <StatusBadgeItem status={estaAtrasada(instancia) ? 'atrasada' : instancia.status} />
     </View>
   );
 }

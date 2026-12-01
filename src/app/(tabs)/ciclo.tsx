@@ -10,7 +10,7 @@ import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,10 +24,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   atualizarStatusCiclos,
-  buscarSemanaAtualComInstancias,
   calcularResumoCiclo,
+  garantirSemanaAtual,
+  observarInstanciasDoCiclo,
   ultimoDiaDoCiclo,
 } from '@/services/ciclos';
+import { estaAtrasada } from '@/services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
 import { DIAS_SEMANA } from '@/types/tarefa';
 
@@ -61,14 +63,6 @@ function porDiaEPeso(a: InstanciaTarefa, b: InstanciaTarefa): number {
   return diaA - diaB || b.tarefaPeso - a.tarefaPeso;
 }
 
-function verificarSeAtrasada(instancia: InstanciaTarefa): boolean {
-  if (instancia.status === 'atrasada') return true;
-  if (instancia.status === 'pendente' && instancia.prazoFim) {
-    return new Date() > new Date(instancia.prazoFim);
-  }
-  return false;
-}
-
 // ---------------------------------------------------------------------------
 // Badge de Status
 // ---------------------------------------------------------------------------
@@ -85,7 +79,7 @@ function StatusBadgePill({ status, atrasada }: { status: StatusInstancia; atrasa
   if (atrasada || status === 'atrasada') {
     return (
       <View style={[styles.badgeBase, styles.badgeAtrasado]}>
-        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Pendente</Text>
+        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasada</Text>
       </View>
     );
   }
@@ -108,7 +102,8 @@ function TarefaCardItem({
   instancia: InstanciaTarefa;
   ehUsuarioLogado: boolean;
 }) {
-  const atrasada = verificarSeAtrasada(instancia);
+  // Mesma regra da Home e dos detalhes: pendente com o prazo vencido
+  const atrasada = estaAtrasada(instancia);
   const fotosNecessarias = 3;
   const fotosConcluidas = instancia.fotos?.length ?? 0;
   const horarioTexto = formatarHorarioExecucao(instancia);
@@ -181,41 +176,70 @@ export default function CiclosScreen() {
   const { usuario, perfil, carregando: carregandoSessao } = useSessao();
   const [recarregando, setRecarregando] = useState(false);
 
-  const [instancias, setInstancias] = useState<InstanciaTarefa[]>([]);
-  const [semana, setSemana] = useState<Ciclo | null>(null);
-  // Só na primeira visita a lista ainda não chegou; nas próximas a tela já está montada com os dados
-  const [instanciasCarregadas, setInstanciasCarregadas] = useState(false);
+  const moradiaId = perfil?.moradiaId;
+  // Guardam de qual moradia/semana o dado veio, para não mostrar o de outra após trocar
+  const [semanaMarcada, setSemanaMarcada] = useState<{ chave: string; ciclo: Ciclo | null } | null>(null);
+  const [instanciasMarcadas, setInstanciasMarcadas] = useState<{
+    chave: string;
+    lista: InstanciaTarefa[];
+  } | null>(null);
 
-  const carregarDados = useCallback(async () => {
-    if (!perfil) return;
+  const carregarSemana = useCallback(async () => {
+    if (!moradiaId) return;
     try {
       // Gera o sorteio da semana se ainda não existir (qualquer morador pode)
-      const { ciclo, instancias: lista } = await buscarSemanaAtualComInstancias(perfil.moradiaId);
-      setSemana(ciclo);
-      setInstancias(lista);
-      atualizarStatusCiclos(perfil.moradiaId).catch(() => {
+      const ciclo = await garantirSemanaAtual(moradiaId);
+      setSemanaMarcada({ chave: moradiaId, ciclo });
+      atualizarStatusCiclos(moradiaId).catch(() => {
         // Só mantém o status gravado em dia; a tela já usa as datas
       });
     } catch (e) {
       console.warn('Erro ao carregar dados do ciclo:', e);
-    } finally {
-      setInstanciasCarregadas(true);
+      // Sai do carregando mesmo com erro (mantém a semana que já estava na tela)
+      setSemanaMarcada((atual) => (atual?.chave === moradiaId ? atual : { chave: moradiaId, ciclo: null }));
     }
-  }, [perfil]);
+  }, [moradiaId]);
 
   useFocusEffect(
     useCallback(() => {
-      carregarDados();
-    }, [carregarDados]),
+      carregarSemana();
+    }, [carregarSemana]),
   );
+
+  const semana = semanaMarcada && semanaMarcada.chave === moradiaId ? semanaMarcada.ciclo : null;
+  const semanaId = semana?.id;
+
+  // Tarefas da semana de todos os moradores, em tempo real
+  useEffect(() => {
+    if (!moradiaId || !semanaId) return;
+    return observarInstanciasDoCiclo(
+      moradiaId,
+      semanaId,
+      (lista) => setInstanciasMarcadas({ chave: semanaId, lista }),
+      (erro) => console.warn('Erro ao acompanhar as tarefas do ciclo:', erro),
+    );
+  }, [moradiaId, semanaId]);
+
+  // Quando a semana termina com a tela aberta, gera e mostra a próxima
+  useEffect(() => {
+    if (!semana) return;
+    const falta = semana.fimCiclo.getTime() - Date.now() + 1000;
+    const id = setTimeout(() => carregarSemana(), Math.min(Math.max(falta, 0), 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [semana, carregarSemana]);
+
+  const instancias = semana && instanciasMarcadas?.chave === semana.id ? instanciasMarcadas.lista : [];
+  // Só na primeira visita a lista ainda não chegou; nas próximas a tela já está montada com os dados
+  const instanciasCarregadas =
+    semanaMarcada?.chave === moradiaId && (!semana || instanciasMarcadas?.chave === semana.id);
 
   const handleRefresh = async () => {
     setRecarregando(true);
-    await carregarDados();
+    await carregarSemana();
     setRecarregando(false);
   };
 
-  const resumo = useMemo(() => calcularResumoCiclo(instancias), [instancias]);
+  const resumo = calcularResumoCiclo(instancias);
 
   if (carregandoSessao) return <View style={styles.container} />;
   if (!usuario) return <Redirect href="/login" />;
