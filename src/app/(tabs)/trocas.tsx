@@ -23,6 +23,7 @@ import {
   formatarPrazoTroca,
   formatarTempoRestanteCiclo,
 } from '@/components/trocas/TrocasUI';
+import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -219,7 +220,16 @@ export default function TrocasScreen() {
 
   if (carregandoSessao) return <View style={styles.container} />;
   if (!usuario) return <Redirect href="/login" />;
-  if (!perfil) return <Redirect href="/" />;
+  if (!perfil) {
+    return (
+      <AbaSemMoradia
+        titulo="Trocas"
+        icone="swap"
+        mensagem="Entre em uma moradia para trocar tarefas"
+        descricao="Aqui você propõe e recebe trocas de tarefas com os outros moradores, sem revelar quem é quem."
+      />
+    );
+  }
 
   const voltar = () => {
     if (router.canGoBack()) {

@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { SeletorMoradias } from '@/components/moradias/SeletorMoradias';
+import { HomeSemMoradia } from '@/components/semMoradia/HomeSemMoradia';
+import { primeiroNomeDaConta } from '@/components/semMoradia/nomeDaConta';
 import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
@@ -108,8 +110,8 @@ export default function HomeScreen() {
 
   if (!usuario) return <Redirect href="/onboarding" />;
 
-  // Sem nenhuma moradia: a tela de boas-vindas (criar ou entrar com código)
-  if (!perfil) return <Redirect href="/escolher-fluxo" />;
+  // Sem nenhuma moradia: saudação e como começar (criar ou entrar com código), com a nav-bar
+  if (!perfil) return <HomeSemMoradia nome={primeiroNomeDaConta(usuario)} />;
 
   const admin = ehAdministrador(perfil);
 
