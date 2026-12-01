@@ -3,6 +3,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -56,9 +57,12 @@ export async function cadastrarTarefa(
   // A tarefa entra no primeiro sorteio semanal que respeita a janela de antecedência
   const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil.inicioSemana);
 
+  const descricao = dados.descricao?.trim();
   const referencia = await addDoc(collection(db, 'tarefas'), {
     moradiaId: perfil.moradiaId,
     nome: dados.nome.trim(),
+    // Sem descrição, os detalhes mostram o texto padrão
+    ...(descricao ? { descricao } : {}),
     frequencia: dados.frequencia,
     pesoDificuldade: dados.pesoDificuldade,
     prazoConclusaoDias: dados.prazoConclusaoDias,
@@ -92,6 +96,8 @@ export async function atualizarTarefa(
 
   await updateDoc(doc(db, 'tarefas', id), {
     nome: dados.nome.trim(),
+    // Apagar o texto volta para a descrição padrão
+    descricao: dados.descricao?.trim() || deleteField(),
     frequencia: dados.frequencia,
     pesoDificuldade: dados.pesoDificuldade,
     prazoConclusaoDias: dados.prazoConclusaoDias,

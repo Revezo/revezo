@@ -55,6 +55,12 @@ export const NOME_MINIMO = 3;
 export const NOME_MAXIMO = 80;
 export const PRAZO_MAXIMO_DIAS = 365;
 export const JANELA_MAXIMA_HORAS = 720;
+export const DESCRICAO_MAXIMO = 300;
+
+/** Mostrada nos detalhes quando a tarefa não tem descrição própria. */
+export const DESCRICAO_PADRAO =
+  'Executar todas as atividades relacionadas a esta tarefa com zelo, ' +
+  'garantindo o bom convívio e a organização da moradia.';
 
 export const ROTULOS_PESO: Record<number, string> = {
   1: 'Muito leve',
@@ -172,8 +178,8 @@ export function descreverJanela(horas: number | null): string {
 
 export function formatarDataHora(data: Date): string {
   const p = (valor: number) => String(valor).padStart(2, '0');
-  return `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()} às 
-  ${p(data.getHours())}:${p(data.getMinutes())}`;
+  const dia = `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()}`;
+  return `${dia} às ${p(data.getHours())}:${p(data.getMinutes())}`;
 }
 
 /** Retorna a lista de erros dos dados de entrada. Lista vazia = dados válidos. */
@@ -186,6 +192,10 @@ export function validarDadosTarefa(dados: DadosNovaTarefa): string[] {
   }
   if (nome.length > NOME_MAXIMO) {
     erros.push(`O nome da tarefa pode ter no máximo ${NOME_MAXIMO} caracteres.`);
+  }
+
+  if ((dados.descricao?.trim().length ?? 0) > DESCRICAO_MAXIMO) {
+    erros.push(`A descrição pode ter no máximo ${DESCRICAO_MAXIMO} caracteres.`);
   }
 
   const peso = dados.pesoDificuldade;

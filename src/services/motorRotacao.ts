@@ -117,6 +117,35 @@ export function gerarOcorrencias(tarefas: Tarefa[], opcoes: OpcoesOcorrencias): 
   return ocorrencias;
 }
 
+/**
+ * Ocorrências de uma tarefa recém-cadastrada nos dias que ainda faltam da semana em
+ * andamento (de hoje em diante), para ela entrar já nesta semana. Com antecedência
+ * mínima, só ficam os dias que terminam depois desse tempo.
+ */
+export function ocorrenciasNoRestoDaSemana(
+  tarefa: Tarefa,
+  inicio: Date,
+  fim: Date,
+  agora: Date = new Date(),
+): Ocorrencia[] {
+  // A antecedência é conferida aqui, dia a dia, e não pela data de cadastro
+  const semAntecedencia: Tarefa = {
+    ...tarefa,
+    ativa: true,
+    disponivelParaSorteio: true,
+    criadaEm: null,
+    janelaAntecedenciaHoras: null,
+  };
+  const limite = agora.getTime() + (tarefa.janelaAntecedenciaHoras ?? 0) * 60 * 60 * 1000;
+  return gerarOcorrencias([semAntecedencia], {
+    inicio,
+    fim,
+    momentoDoSorteio: agora,
+    pularDiasPassados: true,
+    agora,
+  }).filter((o) => fimDoDia(o.dataPrevista).getTime() >= limite);
+}
+
 // ---------------------------------------------------------------------------
 // Carga na janela móvel
 // ---------------------------------------------------------------------------

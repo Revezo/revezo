@@ -19,6 +19,7 @@ export type IconName =
   | 'user'
   | 'users'
   | 'plus'
+  | 'minus'
   | 'close'
   | 'alert'
   | 'logout'
@@ -336,6 +337,12 @@ export function AppIcon({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+        </Svg>
+      );
+    case 'minus':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path d="M5 12h14" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
         </Svg>
       );
     case 'close':
