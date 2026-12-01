@@ -169,6 +169,31 @@ export function observarMinhasInstancias(
   );
 }
 
+/**
+ * Acompanha em tempo real todas as ocorrências de uma semana (de todos os moradores):
+ * conclusões, fotos e trocas aparecem sem recarregar. Devolve a função que para de acompanhar.
+ */
+export function observarInstanciasDoCiclo(
+  moradiaId: string,
+  cicloId: string,
+  aoMudar: (instancias: InstanciaTarefa[]) => void,
+  aoFalhar?: (erro: Error) => void,
+): () => void {
+  // O filtro por moradia é o que deixa as regras do Firestore liberarem a consulta
+  const q = query(
+    collection(db, 'instancias_tarefa'),
+    where('moradiaId', '==', moradiaId),
+    where('cicloId', '==', cicloId),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      aoMudar(snapshot.docs.map((d) => docParaInstancia(d.id, d.data({ serverTimestamps: 'estimate' }))));
+    },
+    (erro) => aoFalhar?.(erro),
+  );
+}
+
 /** Ocorrências de várias semanas (consulta em lotes de 30, o limite do `in`). */
 async function buscarInstanciasDosCiclos(moradiaId: string, cicloIds: string[]): Promise<InstanciaTarefa[]> {
   const lotes: string[][] = [];
@@ -328,11 +353,8 @@ export async function buscarSemanaAtualComInstancias(
 
 /** Salva a lista de fotos de comprovação de uma ocorrência. */
 export async function salvarFotosInstancia(instanciaId: string, fotos: string[]): Promise<void> {
-  if (!instanciaId || instanciaId.startsWith('mock-')) return;
-  const ref = doc(db, 'instancias_tarefa', instanciaId);
-  // Telas antigas ainda podem abrir uma tarefa sem ocorrência sorteada: aí não há onde salvar
-  if (!(await getDoc(ref)).exists()) return;
-  await updateDoc(ref, { fotos });
+  // Se a tarefa não existir mais, o updateDoc falha e a tela avisa (em vez de fingir que salvou)
+  await updateDoc(doc(db, 'instancias_tarefa', instanciaId), { fotos });
 }
 
 /**
@@ -340,13 +362,13 @@ export async function salvarFotosInstancia(instanciaId: string, fotos: string[])
  * O cadastro da tarefa não muda: ele vale para todas as semanas.
  */
 export async function concluirInstancia(instanciaId: string, fotos: string[] = []): Promise<void> {
-  if (!instanciaId || instanciaId.startsWith('mock-')) return;
   const uidLogado = auth.currentUser?.uid;
   const refInst = doc(db, 'instancias_tarefa', instanciaId);
 
   await runTransaction(db, async (transacao) => {
     const snapInst = await transacao.get(refInst);
-    if (!snapInst.exists()) return;
+    // Sem isso, a tela mostraria "finalizada com sucesso" sem ter gravado nada
+    if (!snapInst.exists()) throw new Error('Esta tarefa não existe mais.');
 
     const dadosInst = snapInst.data();
     const jaConcluida = dadosInst.status === 'concluida';
