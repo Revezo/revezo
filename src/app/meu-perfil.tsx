@@ -14,6 +14,9 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
+import { FolhaFotoPerfil } from '@/components/perfil/FolhaFotoPerfil';
+import { useTrocarFotoPerfil } from '@/components/perfil/useTrocarFotoPerfil';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -59,6 +62,7 @@ function Campo({ label, dica, extra, style, ...rest }: CampoProps) {
 export default function MeuPerfilScreen() {
   const insets = useSafeAreaInsets();
   const { usuario, perfil, recarregarPerfil } = useSessao();
+  const { trocarFoto, enviando: enviandoFoto, fotoUrl, folha } = useTrocarFotoPerfil();
 
   // Valores salvos (acompanham o perfil quando ele é recarregado)
   const nomeSalvo = perfil?.nomeCadastro || perfil?.nome || '';
@@ -148,25 +152,30 @@ export default function MeuPerfilScreen() {
         {/* Avatar */}
         <View style={styles.avatarArea}>
           <View style={styles.avatarWrap}>
-            <LinearGradient
-              colors={['#8FD0FF', colors.primary]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.avatar}
-            >
-              <Text style={styles.avatarText}>{inicial}</Text>
-            </LinearGradient>
+            <AvatarPerfilGrande
+              inicial={inicial}
+              fotoUrl={fotoUrl}
+              tamanho={112}
+              fontSize={44}
+              enviando={enviandoFoto}
+            />
             <TouchableOpacity
               style={styles.avatarCamera}
               activeOpacity={0.8}
-              onPress={avisarTrocaDeFoto}
+              onPress={trocarFoto}
+              disabled={enviandoFoto}
               accessibilityLabel="Trocar foto"
             >
               <AppIcon name="camera" size={16} color="#FFFFFF" strokeWidth={2.2} />
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.btnTrocarFoto} activeOpacity={0.85} onPress={avisarTrocaDeFoto}>
+          <TouchableOpacity
+            style={styles.btnTrocarFoto}
+            activeOpacity={0.85}
+            onPress={trocarFoto}
+            disabled={enviandoFoto}
+          >
             <AppIcon name="pencil" size={15} color={colors.primary} strokeWidth={2.4} />
             <Text style={styles.btnTrocarFotoText}>Trocar foto</Text>
           </TouchableOpacity>
@@ -229,6 +238,8 @@ export default function MeuPerfilScreen() {
         )}
       </KeyboardAwareScrollView>
 
+      <FolhaFotoPerfil {...folha} />
+
       {/* Botão fixo no rodapé */}
       <View style={[styles.footer, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
         <TouchableOpacity
@@ -248,10 +259,6 @@ export default function MeuPerfilScreen() {
       </View>
     </View>
   );
-}
-
-function avisarTrocaDeFoto() {
-  Alert.alert('Trocar foto', 'Esta funcionalidade será disponibilizada em breve.');
 }
 
 const styles = StyleSheet.create({
@@ -304,25 +311,6 @@ const styles = StyleSheet.create({
   avatarWrap: {
     width: 112,
     height: 112,
-  },
-  avatar: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    borderWidth: 4,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  avatarText: {
-    fontFamily: 'Sora-ExtraBold',
-    fontSize: 44,
-    color: '#FFFFFF',
   },
   avatarCamera: {
     position: 'absolute',

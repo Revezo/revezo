@@ -4,9 +4,11 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/theme';
+import { obterUrlVisualizacaoFoto } from '@/services/r2Storage';
 
 interface AvatarMoradorProps {
   nome: string;
+  /** URL da foto ou chave dela no R2. */
   fotoUrl?: string;
   tamanho?: number;
   fontSize?: number;
@@ -22,7 +24,7 @@ export function AvatarMorador({ nome, fotoUrl, tamanho = 44, fontSize = 16, apag
   if (fotoUrl) {
     return (
       <Image
-        source={{ uri: fotoUrl }}
+        source={{ uri: obterUrlVisualizacaoFoto(fotoUrl) }}
         style={[forma, apagado && styles.fotoApagada]}
         contentFit="cover"
         transition={150}
