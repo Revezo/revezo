@@ -140,7 +140,7 @@ export default function NovaTarefaScreen() {
   }, [nome, tipo, vezesPorDia, diasSemana, diaDoMes, peso, usarPrazo, prazoDias, usarJanela, janelaHoras]);
 
   const erros = validarDadosTarefa(dados);
-  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras);
+  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil?.inicioSemana);
 
   const alternarDia = (dia: number) => {
     setDiasSemana((atual) =>

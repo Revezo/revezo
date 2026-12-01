@@ -1,15 +1,15 @@
 /**
  * Moradores de uma moradia e quem participa dos sorteios.
  *
- * Quem fica fora do sorteio continua na moradia, só não recebe tarefas nos
- * próximos ciclos. Ciclos já publicados não mudam.
+ * Quem fica fora do sorteio continua na moradia, só não recebe tarefas a partir
+ * do próximo sorteio semanal. A semana em andamento não muda.
  */
 
 import { collection, doc, getDoc, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { db } from '../firebaseConfig';
 import { PerfilUsuario, Papel, ehAdministrador } from './moradia';
-import { PermissaoNegadaError, reSortear } from './tarefas';
+import { PermissaoNegadaError } from './tarefas';
 
 export interface Membro {
   uid: string;
@@ -66,7 +66,7 @@ export async function promoverAdmin(perfil: PerfilUsuario | null, uid: string): 
 }
 
 /**
- * Grava quem participa dos próximos sorteios e sorteia de novo os ciclos ainda não publicados.
+ * Grava quem participa dos próximos sorteios. Vale a partir da próxima semana.
  * `participacao` traz só os moradores que mudaram: uid -> participa.
  */
 export async function salvarParticipacaoNoSorteio(
@@ -81,7 +81,6 @@ export async function salvarParticipacaoNoSorteio(
   Object.entries(participacao).forEach(([uid, participa]) => {
     lote.update(doc(db, 'moradias', perfil.moradiaId, 'membros', uid), { participaDoSorteio: participa });
   });
+  // Vale a partir do próximo sorteio semanal; a semana em andamento não muda
   await lote.commit();
-
-  await reSortear(perfil.moradiaId, 'mudança de participantes');
 }

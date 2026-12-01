@@ -272,13 +272,59 @@ describe('ciclos', () => {
     await assertFails(updateDoc(doc(db, 'ciclos', 'ciclo-1'), { numeroCiclo: 9 }));
   });
 
-  test('só o admin cria ciclos e instâncias (motor de rotação)', async () => {
-    await assertFails(addDoc(collection(como('morador'), 'ciclos'), { moradiaId: MORADIA }));
+  test('admin cria ciclos e instâncias com qualquer id', async () => {
     const db = como('admin');
     const lote = writeBatch(db);
     lote.set(doc(collection(db, 'ciclos')), { moradiaId: MORADIA, status: 'futuro' });
     lote.set(doc(collection(db, 'instancias_tarefa')), { moradiaId: MORADIA, usuarioId: 'morador' });
     await assertSucceeds(lote.commit());
+  });
+
+  test('morador gera a semana como o app: transação que confere se ela já existe', async () => {
+    const db = como('morador');
+    const semanaId = `${MORADIA}_20261207`;
+    // Gera uma semana grande (60 ocorrências) numa transação só, como garantirSemanaAtual
+    await assertSucceeds(
+      runTransaction(db, async (transacao) => {
+        const semanaRef = doc(db, 'ciclos', semanaId);
+        const snap = await transacao.get(semanaRef);
+        if (snap.exists()) return;
+        transacao.set(semanaRef, { moradiaId: MORADIA, tipo: 'semanal', status: 'ativo' });
+        for (let i = 0; i < 60; i++) {
+          transacao.set(doc(db, 'instancias_tarefa', `${semanaId}_${i}`), {
+            moradiaId: MORADIA, cicloId: semanaId, usuarioId: i % 2 ? 'admin' : 'morador', status: 'pendente',
+          });
+        }
+      }),
+    );
+    // A semana que já existe é lida normalmente
+    await assertSucceeds(getDoc(doc(db, 'ciclos', semanaId)));
+  });
+
+  test('morador não gera semana com id livre, sem tipo, nem de outra moradia', async () => {
+    const db = como('morador');
+    await assertFails(addDoc(collection(db, 'ciclos'), { moradiaId: MORADIA, tipo: 'semanal' }));
+    await assertFails(setDoc(doc(db, 'ciclos', `${MORADIA}_20261207`), { moradiaId: MORADIA }));
+    await assertFails(setDoc(doc(db, 'ciclos', 'outra_20261207'), { moradiaId: 'outra', tipo: 'semanal' }));
+  });
+
+  test('morador não cria ocorrências fora do lote que gera a semana', async () => {
+    const db = como('morador');
+    // Semana que já existia
+    await assertFails(
+      setDoc(doc(db, 'instancias_tarefa', 'avulsa'), { moradiaId: MORADIA, cicloId: 'ciclo-1', usuarioId: 'morador' }),
+    );
+    // Semana que não existe nem é criada junto
+    await assertFails(
+      setDoc(doc(db, 'instancias_tarefa', 'avulsa-2'), {
+        moradiaId: MORADIA, cicloId: `${MORADIA}_20261214`, usuarioId: 'morador',
+      }),
+    );
+  });
+
+  test('ler semana inexistente exige login', async () => {
+    await assertSucceeds(getDoc(doc(como('estranho'), 'ciclos', `${MORADIA}_20261207`)));
+    await assertFails(getDoc(doc(como(null), 'ciclos', `${MORADIA}_20261207`)));
   });
 
   test('estranho não lê', async () => {

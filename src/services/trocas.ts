@@ -24,12 +24,7 @@ import {
 import { db } from '../firebaseConfig';
 import { InstanciaTarefa } from '../types/ciclo';
 import { PropostaTroca, StatusTroca } from '../types/troca';
-import {
-  atualizarStatusCiclos,
-  buscarCicloAtivo,
-  buscarCiclosDoMes,
-  buscarInstanciasDoCiclo,
-} from './ciclos';
+import { buscarSemanaAtualComInstancias } from './ciclos';
 
 function parseDataOpcional(valor: any): Date | null {
   if (!valor) return null;
@@ -75,23 +70,16 @@ export interface TarefasElegiveisTroca {
 }
 
 /**
- * Busca o ciclo ativo atual e separa as tarefas pendentes do usuário
+ * Busca a semana atual (gerando o sorteio dela, se preciso) e separa as tarefas pendentes do usuário
  * das tarefas pendentes dos demais moradores.
  */
 export async function buscarTarefasElegiveisParaTroca(
   moradiaId: string,
   uidUsuario: string,
 ): Promise<TarefasElegiveisTroca | null> {
-  await atualizarStatusCiclos(moradiaId);
-
-  let ciclo = await buscarCicloAtivo(moradiaId);
-  if (!ciclo) {
-    const ciclosMes = await buscarCiclosDoMes(moradiaId);
-    ciclo = ciclosMes.find((c) => c.status !== 'encerrado') ?? ciclosMes[0] ?? null;
-  }
+  const { ciclo, instancias: todas } = await buscarSemanaAtualComInstancias(moradiaId);
   if (!ciclo) return null;
 
-  const todas = await buscarInstanciasDoCiclo(moradiaId, ciclo.id);
   const pendentes = todas.filter((i) => i.status === 'pendente');
 
   return {

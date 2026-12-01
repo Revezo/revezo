@@ -93,7 +93,8 @@ export default function GestaoMoradoresScreen() {
         <View style={styles.resumoRotulo}>
           <AppIcon name="clock" size={14} color={colors.blueFg} strokeWidth={2.4} />
           <Text style={styles.resumoRotuloTexto}>
-            PRÓXIMO SORTEIO · {descreverDiaDoSorteio(proximoSorteio()).toUpperCase()}
+            PRÓXIMO SORTEIO ·{' '}
+            {descreverDiaDoSorteio(proximoSorteio(new Date(), perfil?.inicioSemana)).toUpperCase()}
           </Text>
         </View>
         <Text style={styles.resumoTitulo}>

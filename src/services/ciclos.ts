@@ -1,19 +1,20 @@
 /**
- * ServiÃ§o de Ciclos e InstÃ¢ncias de Tarefas (Firebase).
+ * Semanas (ciclos) e ocorrências de tarefas no Firestore.
  *
- * Responsabilidades:
- *  - Gravar e ler ciclos e instÃ¢ncias de tarefas no Firestore.
- *  - Coordenar o re-sorteio quando tarefas sÃ£o adicionadas/removidas.
- *  - Expor helpers para a UI: ciclo ativo, instÃ¢ncias do usuÃ¡rio, etc.
+ *  - Gera a semana atual da moradia na primeira vez que alguém abre o app depois do
+ *    início dela (não precisa ser o admin). O id da semana é fixo, então ela nunca é
+ *    gerada duas vezes, mesmo com dois celulares abrindo juntos.
+ *  - Lê as semanas e as ocorrências para as telas.
+ *  - Conclui ocorrências e soma os pontos do ranking.
  */
 
 import {
+  DocumentData,
   Timestamp,
   collection,
   doc,
   getDoc,
   getDocs,
-  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -22,64 +23,49 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
+import { Ciclo, InstanciaTarefa, StatusCiclo, StatusInstancia } from '../types/ciclo';
+import { inicioDaSemana, lerDiaInicioSemana } from '../types/tarefa';
+import { listarMembros } from './membros';
 import {
-  AtribuicaoCiclo,
-  Ciclo,
-  InstanciaTarefa,
-  MembroParaSorteio,
-  StatusCiclo,
-  StatusInstancia,
-} from '../types/ciclo';
-import { Tarefa } from '../types/tarefa';
-import {
-  OpcoesSorteio,
-  executarMotorRotacao,
+  SEMANAS_NA_JANELA,
+  SemanaAnterior,
+  calcularCargaNaJanela,
+  distribuirOcorrencias,
+  gerarOcorrencias,
 } from './motorRotacao';
+import { listarTarefas } from './tarefas';
+
+const UM_DIA_MS = 24 * 60 * 60 * 1000;
+/** Uma transação do Firestore aceita até 500 escritas (1 é o documento da semana). */
+const MAXIMO_OCORRENCIAS = 499;
+/** Semana mais curta que isso (após o admin trocar o dia de início) emenda na seguinte. */
+const SEMANA_MINIMA_MS = 2 * UM_DIA_MS;
 
 // ---------------------------------------------------------------------------
-// Leitura de membros da moradia
+// Conversão dos documentos
 // ---------------------------------------------------------------------------
 
-/**
- * Busca os membros da moradia que participam do sorteio.
- */
-export async function buscarMembrosParaSorteio(moradiaId: string): Promise<MembroParaSorteio[]> {
-  const snapshot = await getDocs(collection(db, 'moradias', moradiaId, 'membros'));
-  const membros: MembroParaSorteio[] = [];
-
-  snapshot.forEach((docSnap) => {
-    const dados = docSnap.data();
-    // Quem o admin tirou do sorteio continua na moradia, mas não recebe tarefas
-    if (dados.participaDoSorteio === false) return;
-    // Usa apelido se disponÃ­vel, senÃ£o nome do doc de usuÃ¡rio (fallback para uid)
-    membros.push({
-      uid: docSnap.id,
-      nome: dados.apelido?.trim() || dados.nome?.trim() || docSnap.id,
-    });
-  });
-
-  return membros;
+function paraData(valor: any, padrao: Date | null): Date | null {
+  return valor?.toDate?.() ?? padrao;
 }
 
-// ---------------------------------------------------------------------------
-// Leitura / conversÃ£o de Ciclos do Firestore
-// ---------------------------------------------------------------------------
-
-function docParaCiclo(id: string, dados: any): Ciclo {
+export function docParaCiclo(id: string, dados: DocumentData): Ciclo {
   return {
     id,
     moradiaId: dados.moradiaId,
+    tipo: dados.tipo === 'semanal' ? 'semanal' : undefined,
     mes: dados.mes,
     ano: dados.ano,
-    numeroCiclo: dados.numeroCiclo,
-    inicioCiclo: dados.inicioCiclo?.toDate?.() ?? new Date(),
-    fimCiclo: dados.fimCiclo?.toDate?.() ?? new Date(),
-    geradoEm: dados.geradoEm?.toDate?.() ?? new Date(),
+    numeroCiclo: dados.numeroCiclo ?? 1,
+    inicioCiclo: paraData(dados.inicioCiclo, new Date()) as Date,
+    fimCiclo: paraData(dados.fimCiclo, new Date()) as Date,
+    geradoEm: paraData(dados.geradoEm, new Date()) as Date,
     status: dados.status ?? 'futuro',
+    participantes: Array.isArray(dados.participantes) ? dados.participantes : undefined,
   };
 }
 
-export function docParaInstancia(id: string, dados: any): InstanciaTarefa {
+export function docParaInstancia(id: string, dados: DocumentData): InstanciaTarefa {
   return {
     id,
     cicloId: dados.cicloId,
@@ -92,202 +78,48 @@ export function docParaInstancia(id: string, dados: any): InstanciaTarefa {
     usuarioNome: dados.usuarioNome,
     status: dados.status ?? 'pendente',
     fotos: dados.fotos ?? [],
-    atribuidaEm: dados.atribuidaEm?.toDate?.() ?? new Date(),
-    concluidaEm: dados.concluidaEm?.toDate?.() ?? null,
-    prazoFim: dados.prazoFim?.toDate?.() ?? null,
+    atribuidaEm: paraData(dados.atribuidaEm, new Date()) as Date,
+    concluidaEm: paraData(dados.concluidaEm, null),
+    prazoFim: paraData(dados.prazoFim, null),
+    dataPrevista: paraData(dados.dataPrevista, null),
     descricao: dados.descricao ?? undefined,
   };
 }
 
-// ---------------------------------------------------------------------------
-// VerificaÃ§Ã£o de ciclo publicado
-// ---------------------------------------------------------------------------
-
-/**
- * Verifica se o ciclo 1 do mÃªs/ano jÃ¡ foi publicado no Firestore.
- * Retorna o Ã­ndice (0-based) do primeiro ciclo ainda nÃ£o publicado.
- * Retorna 0 se nenhum ciclo foi publicado ainda.
- */
-export async function indicePrimeiroCicloNaoPublicado(
-  moradiaId: string,
-  ano: number,
-  mes: number,
-): Promise<number> {
-  const q = query(
-    collection(db, 'ciclos'),
-    where('moradiaId', '==', moradiaId),
-    where('ano', '==', ano),
-    where('mes', '==', mes),
-  );
-  const snapshot = await getDocs(q);
-
-  if (snapshot.empty) return 0;
-
-  // O maior numeroCiclo jÃ¡ publicado indica quantos jÃ¡ foram
-  const numerosPublicados = snapshot.docs.map((d) => d.data().numeroCiclo as number);
-  const maiorPublicado = Math.max(...numerosPublicados);
-
-  // Retorna o Ã­ndice (0-based) do prÃ³ximo nÃ£o publicado
-  return Math.min(maiorPublicado, 3); // mÃ¡ximo 3 (Ã­ndice do ciclo 4)
-}
-
-// ---------------------------------------------------------------------------
-// PersistÃªncia: gravar resultado do motor no Firestore
-// ---------------------------------------------------------------------------
-
-/**
- * Grava os ciclos e instÃ¢ncias no Firestore usando um batch write.
- * Ciclos com atribuicoes vazias (jÃ¡ publicados) sÃ£o ignorados.
- */
-export async function gravarResultadoMotor(
-  moradiaId: string,
-  ciclos: AtribuicaoCiclo[],
-  mes: number,
-  ano: number,
-  cicloPularAte: number = 0,
-): Promise<void> {
-  const batch = writeBatch(db);
-  const agora = new Date();
-
-  for (const ciclo of ciclos) {
-    // Pula ciclos que jÃ¡ foram publicados (index < cicloPularAte)
-    if (ciclo.numeroCiclo - 1 < cicloPularAte) continue;
-    if (ciclo.atribuicoes.length === 0) continue;
-
-    // Determina status do ciclo
-    const status: StatusCiclo =
-      agora >= ciclo.inicioCiclo && agora <= ciclo.fimCiclo
-        ? 'ativo'
-        : agora < ciclo.inicioCiclo
-          ? 'futuro'
-          : 'encerrado';
-
-    // Cria documento do ciclo
-    const cicloRef = doc(collection(db, 'ciclos'));
-    batch.set(cicloRef, {
-      moradiaId,
-      mes,
-      ano,
-      numeroCiclo: ciclo.numeroCiclo,
-      inicioCiclo: Timestamp.fromDate(ciclo.inicioCiclo),
-      fimCiclo: Timestamp.fromDate(ciclo.fimCiclo),
-      geradoEm: serverTimestamp(),
-      status,
-    });
-
-    // Cria instÃ¢ncias de tarefa para este ciclo
-    for (const atribuicao of ciclo.atribuicoes) {
-      const instanciaRef = doc(collection(db, 'instancias_tarefa'));
-      batch.set(instanciaRef, {
-        cicloId: cicloRef.id,
-        numeroCiclo: ciclo.numeroCiclo,
-        tarefaId: atribuicao.tarefaId,
-        tarefaNome: atribuicao.tarefaNome,
-        tarefaPeso: atribuicao.tarefaPeso,
-        moradiaId,
-        usuarioId: atribuicao.usuarioId,
-        usuarioNome: atribuicao.usuarioNome,
-        status: 'pendente' as StatusInstancia,
-        fotos: [],
-        atribuidaEm: serverTimestamp(),
-        concluidaEm: null,
-        prazoFim: atribuicao.prazoFim ? Timestamp.fromDate(atribuicao.prazoFim) : null,
-      });
-    }
-  }
-
-  await batch.commit();
-}
-
-// ---------------------------------------------------------------------------
-// Ponto de entrada principal: rodar (ou re-rodar) o motor
-// ---------------------------------------------------------------------------
-
-/**
- * Executa o motor de rotaÃ§Ã£o e persiste o resultado no Firestore.
- *
- * Se o ciclo 1 jÃ¡ foi publicado (ex.: tarefa adicionada no meio do mÃªs),
- * o sorteio Ã© feito apenas para os ciclos restantes.
- *
- * @param moradiaId  ID da moradia.
- * @param tarefas    Lista de tarefas ativas da moradia.
- * @param opcoes     OpÃ§Ãµes adicionais (ex.: forÃ§ar re-sorteio completo).
- */
-export async function rodarMotorRotacao(
-  moradiaId: string,
-  tarefas: Tarefa[],
-  opcoes: { forcarReSorteioCompleto?: boolean } = {},
-): Promise<void> {
-  const agora = new Date();
-  const ano = agora.getFullYear();
-  const mes = agora.getMonth();
-
-  const membros = await buscarMembrosParaSorteio(moradiaId);
-  if (membros.length === 0) return; // sem moradores, nada a fazer
-
-  // Descobre quantos ciclos jÃ¡ foram publicados
-  const cicloPularAte = opcoes.forcarReSorteioCompleto
-    ? 0
-    : await indicePrimeiroCicloNaoPublicado(moradiaId, ano, mes);
-
-  // Se todos os 4 ciclos jÃ¡ foram publicados, nÃ£o refaz
-  if (cicloPularAte >= 4) return;
-
-  const resultado = executarMotorRotacao(tarefas, membros, ano, mes, {
-    cicloPularAte,
-  } as OpcoesSorteio);
-
-  await gravarResultadoMotor(moradiaId, resultado.ciclos, mes, ano, cicloPularAte);
-}
-
-// ---------------------------------------------------------------------------
-// Leitura: ciclo ativo da moradia
-// ---------------------------------------------------------------------------
-
-/**
- * Retorna o ciclo ativo do mÃªs atual para uma moradia.
- * Retorna null se nÃ£o houver ciclo ativo publicado.
- */
-export async function buscarCicloAtivo(moradiaId: string): Promise<Ciclo | null> {
-  const agora = new Date();
-  const q = query(
-    collection(db, 'ciclos'),
-    where('moradiaId', '==', moradiaId),
-    where('ano', '==', agora.getFullYear()),
-    where('mes', '==', agora.getMonth()),
-    where('status', '==', 'ativo'),
-  );
-  const snapshot = await getDocs(q);
-  if (snapshot.empty) return null;
-
-  const d = snapshot.docs[0];
-  return docParaCiclo(d.id, d.data());
+/** Status da semana pela data de agora. */
+function statusPelaData(inicio: Date, fim: Date, agora = new Date()): StatusCiclo {
+  if (agora < inicio) return 'futuro';
+  return agora < fim ? 'ativo' : 'encerrado';
 }
 
 /**
- * Retorna todos os ciclos do mÃªs atual para uma moradia.
+ * Último dia da semana, para exibir. A semana termina no início da seguinte (às 8h),
+ * então o último dia é o anterior. Nos ciclos antigos o fim já é o último dia.
  */
-export async function buscarCiclosDoMes(moradiaId: string): Promise<Ciclo[]> {
-  const agora = new Date();
-  const q = query(
-    collection(db, 'ciclos'),
-    where('moradiaId', '==', moradiaId),
-    where('ano', '==', agora.getFullYear()),
-    where('mes', '==', agora.getMonth()),
-  );
-  const snapshot = await getDocs(q);
-  return snapshot.docs
-    .map((d) => docParaCiclo(d.id, d.data()))
-    .sort((a, b) => a.numeroCiclo - b.numeroCiclo);
+export function ultimoDiaDoCiclo(ciclo: Ciclo): Date {
+  if (ciclo.tipo !== 'semanal') return ciclo.fimCiclo;
+  return new Date(ciclo.fimCiclo.getTime() - 9 * 60 * 60 * 1000);
+}
+
+/** Id fixo da semana: moradia + data do início (AAAAMMDD). */
+export function idDaSemana(moradiaId: string, inicio: Date): string {
+  const aaaa = inicio.getFullYear();
+  const mm = String(inicio.getMonth() + 1).padStart(2, '0');
+  const dd = String(inicio.getDate()).padStart(2, '0');
+  return `${moradiaId}_${aaaa}${mm}${dd}`;
 }
 
 // ---------------------------------------------------------------------------
-// Leitura: instÃ¢ncias de tarefa
+// Leituras
 // ---------------------------------------------------------------------------
 
-/**
- * Retorna todas as instÃ¢ncias de tarefa de um ciclo.
- */
+/** Todas as semanas (e ciclos antigos) da moradia. */
+export async function listarCiclos(moradiaId: string): Promise<Ciclo[]> {
+  const snapshot = await getDocs(query(collection(db, 'ciclos'), where('moradiaId', '==', moradiaId)));
+  return snapshot.docs.map((d) => docParaCiclo(d.id, d.data()));
+}
+
+/** Ocorrências de uma semana, das mais pesadas para as mais leves. */
 export async function buscarInstanciasDoCiclo(
   moradiaId: string,
   cicloId: string,
@@ -304,249 +136,231 @@ export async function buscarInstanciasDoCiclo(
     .sort((a, b) => b.tarefaPeso - a.tarefaPeso);
 }
 
-/**
- * Busca uma instÃ¢ncia de tarefa especÃ­fica por ID.
- */
 export async function buscarInstanciaPorId(id: string): Promise<InstanciaTarefa | null> {
   const snap = await getDoc(doc(db, 'instancias_tarefa', id));
   if (!snap.exists()) return null;
   return docParaInstancia(snap.id, snap.data());
 }
 
-/**
- * Retorna as instÃ¢ncias do ciclo ativo pertencentes a um usuÃ¡rio especÃ­fico.
- */
-export async function buscarInstanciasDoCicloParaUsuario(
-  moradiaId: string,
-  usuarioId: string,
-): Promise<InstanciaTarefa[]> {
-  // Como fallback, buscamos todas do ciclo ativo e filtramos no cliente.
-  const cicloAtivo = await buscarCicloAtivo(moradiaId);
-  if (!cicloAtivo) return [];
+/** Ocorrências de várias semanas (consulta em lotes de 30, o limite do `in`). */
+async function buscarInstanciasDosCiclos(moradiaId: string, cicloIds: string[]): Promise<InstanciaTarefa[]> {
+  const lotes: string[][] = [];
+  for (let i = 0; i < cicloIds.length; i += 30) lotes.push(cicloIds.slice(i, i + 30));
 
-  const instancias = await buscarInstanciasDoCiclo(moradiaId, cicloAtivo.id);
-  return instancias.filter((i) => i.usuarioId === usuarioId);
-}
-
-/**
- * Retorna TODAS as instÃ¢ncias do ciclo ativo (todos os moradores).
- * Ãštil para a tela de visÃ£o geral do admin.
- */
-export async function buscarTodasInstanciasCicloAtivo(
-  moradiaId: string,
-): Promise<InstanciaTarefa[]> {
-  const cicloAtivo = await buscarCicloAtivo(moradiaId);
-  if (!cicloAtivo) return [];
-  return buscarInstanciasDoCiclo(moradiaId, cicloAtivo.id);
+  const resultados = await Promise.all(
+    lotes.map((ids) =>
+      getDocs(
+        query(
+          collection(db, 'instancias_tarefa'),
+          where('moradiaId', '==', moradiaId),
+          where('cicloId', 'in', ids),
+        ),
+      ),
+    ),
+  );
+  return resultados.flatMap((snap) => snap.docs.map((d) => docParaInstancia(d.id, d.data())));
 }
 
 // ---------------------------------------------------------------------------
-// AtualizaÃ§Ã£o: marcar instÃ¢ncia como concluÃ­da
+// Semana atual: busca ou gera
 // ---------------------------------------------------------------------------
 
 /**
- * Marca uma instÃ¢ncia de tarefa como concluÃ­da.
- * Pode opcionalmente adicionar URLs de fotos de comprovaÃ§Ã£o.
+ * Devolve a semana em andamento da moradia, gerando o sorteio dela se ainda não existir.
+ * Retorna `null` quando não há o que sortear (sem tarefas ou sem moradores no sorteio):
+ * assim a próxima abertura tenta de novo, e a tarefa cadastrada depois já entra.
  */
-/**
- * Salva ou atualiza a lista de fotos de comprovaÃ§Ã£o de uma instÃ¢ncia.
- * Sincroniza tambÃ©m com o documento em tarefas (se houver tarefaId correspondente).
- */
-export async function salvarFotosInstancia(
-  instanciaId: string,
-  fotos: string[],
-  tarefaId?: string,
-): Promise<void> {
-  // 1. Tenta atualizar em instancias_tarefa se o documento existir
-  if (instanciaId && !instanciaId.startsWith('mock-')) {
-    try {
-      const refInst = doc(db, 'instancias_tarefa', instanciaId);
-      const snapInst = await getDoc(refInst);
-      if (snapInst.exists()) {
-        await updateDoc(refInst, { fotos });
-      }
-    } catch (e) {
-      console.warn('Erro ao atualizar fotos em instancias_tarefa:', e);
-    }
+export async function garantirSemanaAtual(moradiaId: string, agora: Date = new Date()): Promise<Ciclo | null> {
+  const ciclos = await listarCiclos(moradiaId);
+  const semanais = ciclos.filter((c) => c.tipo === 'semanal');
+
+  const atual = semanais.find((c) => c.inicioCiclo <= agora && agora < c.fimCiclo);
+  if (atual) return atual;
+
+  // Período da nova semana, pelo dia de início escolhido pelo admin
+  const moradiaSnap = await getDoc(doc(db, 'moradias', moradiaId));
+  const diaInicio = lerDiaInicioSemana(moradiaSnap.data()?.inicioSemana);
+  let inicio = inicioDaSemana(agora, diaInicio);
+  let fim = new Date(inicio.getTime() + 7 * UM_DIA_MS);
+
+  // Se o admin trocou o dia, a semana anterior pode terminar depois desse início:
+  // a nova começa quando a anterior acaba (e, se ficar curta demais, emenda na seguinte)
+  const fimDaAnterior = semanais
+    .filter((c) => c.fimCiclo > inicio && c.fimCiclo <= agora)
+    .reduce<Date | null>((maior, c) => (!maior || c.fimCiclo > maior ? c.fimCiclo : maior), null);
+  if (fimDaAnterior) {
+    inicio = fimDaAnterior;
+    if (fim.getTime() - inicio.getTime() < SEMANA_MINIMA_MS) fim = new Date(fim.getTime() + 7 * UM_DIA_MS);
   }
 
-  // 2. Atualiza no documento de tarefas
-  const idTarefa = tarefaId || instanciaId;
-  if (idTarefa && !idTarefa.startsWith('mock-')) {
-    try {
-      const refTarefa = doc(db, 'tarefas', idTarefa);
-      const snapTarefa = await getDoc(refTarefa);
-      if (snapTarefa.exists()) {
-        await updateDoc(refTarefa, { fotos });
-      }
-    } catch (e) {
-      console.warn('Erro ao atualizar fotos em tarefas:', e);
-    }
-  }
-}
+  // Primeira semana da moradia (ou a primeira depois do modelo antigo): o sorteio é agora,
+  // então tarefas recém-cadastradas entram e os dias que já passaram ficam de fora
+  const primeiraSemana = semanais.length === 0;
+  const momentoDoSorteio = primeiraSemana && agora > inicio ? agora : inicio;
 
-export async function concluirInstancia(
-  instanciaId: string,
-  fotos: string[] = [],
-  tarefaId?: string,
-): Promise<void> {
-  let pontosCreditados = false;
-  const uidLogado = auth.currentUser?.uid;
+  const [tarefas, membros] = await Promise.all([listarTarefas(moradiaId), listarMembros(moradiaId)]);
+  const participantes = membros
+    .filter((m) => m.participaDoSorteio)
+    .map((m) => ({ uid: m.uid, nome: m.nome }));
+  if (participantes.length === 0) return null;
 
-  // 1. Se existir em instancias_tarefa, conclui e soma o peso nos pontos da moradia do usuário
-  if (instanciaId && !instanciaId.startsWith('mock-')) {
-    try {
-      const refInst = doc(db, 'instancias_tarefa', instanciaId);
-      await runTransaction(db, async (transaction) => {
-        const snapInst = await transaction.get(refInst);
-        if (!snapInst.exists()) return;
-
-        const dadosInst = snapInst.data();
-        const jaConcluida = dadosInst.status === 'concluida';
-        const moradiaId: string | undefined = dadosInst.moradiaId;
-        const usuarioId: string | undefined = dadosInst.usuarioId;
-        const peso = Math.max(0, Number(dadosInst.tarefaPeso ?? 1));
-
-        let refMembro = null;
-        let pontosAtuais = 0;
-        const deveSomarPontos =
-          !jaConcluida &&
-          Boolean(moradiaId) &&
-          Boolean(usuarioId) &&
-          Boolean(uidLogado) &&
-          peso > 0;
-
-        if (deveSomarPontos && moradiaId && usuarioId) {
-          refMembro = doc(db, 'moradias', moradiaId, 'membros', usuarioId);
-          const snapMembro = await transaction.get(refMembro);
-          pontosAtuais = snapMembro.exists()
-            ? Number(snapMembro.data().pontosAcumulados ?? 0)
-            : 0;
-        }
-
-        transaction.update(refInst, {
-          status: 'concluida' as StatusInstancia,
-          concluidaEm: serverTimestamp(),
-          fotos,
-        });
-
-        if (deveSomarPontos && refMembro) {
-          transaction.set(
-            refMembro,
-            {
-              pontosAcumulados: pontosAtuais + peso,
-              atualizadoEm: serverTimestamp(),
-            },
-            { merge: true },
-          );
-          pontosCreditados = true;
-        }
-      });
-    } catch (e) {
-      console.warn('Erro ao concluir instancias_tarefa:', e);
-    }
+  const ocorrencias = gerarOcorrencias(tarefas, {
+    inicio,
+    fim,
+    momentoDoSorteio,
+    pularDiasPassados: primeiraSemana,
+    agora,
+  });
+  if (ocorrencias.length === 0) return null;
+  if (ocorrencias.length > MAXIMO_OCORRENCIAS) {
+    throw new Error(`A semana teria ${ocorrencias.length} tarefas; o limite é ${MAXIMO_OCORRENCIAS}.`);
   }
 
-  // 2. Se corresponder a tarefas, conclui também na coleção tarefas
-  const idTarefa = tarefaId || instanciaId;
-  if (idTarefa && !idTarefa.startsWith('mock-')) {
-    try {
-      const refTarefa = doc(db, 'tarefas', idTarefa);
-      await runTransaction(db, async (transaction) => {
-        const snapTarefa = await transaction.get(refTarefa);
-        if (!snapTarefa.exists()) return;
-
-        const dadosTarefa = snapTarefa.data();
-        const jaConcluida = dadosTarefa.status === 'concluida';
-        const moradiaId: string | undefined = dadosTarefa.moradiaId;
-        const peso = Math.max(0, Number(dadosTarefa.pesoDificuldade ?? 1));
-        const deveSomarFallback =
-          !pontosCreditados &&
-          !jaConcluida &&
-          Boolean(moradiaId) &&
-          Boolean(uidLogado) &&
-          peso > 0;
-
-        let refMembro = null;
-        let pontosAtuais = 0;
-        if (deveSomarFallback && moradiaId && uidLogado) {
-          refMembro = doc(db, 'moradias', moradiaId, 'membros', uidLogado);
-          const snapMembro = await transaction.get(refMembro);
-          pontosAtuais = snapMembro.exists()
-            ? Number(snapMembro.data().pontosAcumulados ?? 0)
-            : 0;
-        }
-
-        transaction.update(refTarefa, {
-          status: 'concluida',
-          concluidaEm: serverTimestamp(),
-          fotos,
-        });
-
-        if (deveSomarFallback && refMembro) {
-          transaction.set(
-            refMembro,
-            {
-              pontosAcumulados: pontosAtuais + peso,
-              atualizadoEm: serverTimestamp(),
-            },
-            { merge: true },
-          );
-        }
-      });
-    } catch (e) {
-      console.warn('Erro ao concluir tarefas:', e);
+  // Carga de cada morador nas últimas 4 semanas (inclui os ciclos antigos que caem na janela)
+  const comecoDaJanela = new Date(inicio.getTime() - SEMANAS_NA_JANELA * 7 * UM_DIA_MS);
+  const naJanela = ciclos.filter((c) => c.inicioCiclo < inicio && c.fimCiclo > comecoDaJanela);
+  const instanciasDaJanela = await buscarInstanciasDosCiclos(
+    moradiaId,
+    naJanela.map((c) => c.id),
+  );
+  const semanasAnteriores: SemanaAnterior[] = naJanela.map((ciclo) => {
+    const cargas: Record<string, number> = {};
+    for (const inst of instanciasDaJanela) {
+      if (inst.cicloId !== ciclo.id) continue;
+      cargas[inst.usuarioId] = (cargas[inst.usuarioId] ?? 0) + inst.tarefaPeso;
     }
-  }
-}
-
-
-
-// ---------------------------------------------------------------------------
-// Listener em tempo real: instÃ¢ncias do ciclo ativo do usuÃ¡rio
-// ---------------------------------------------------------------------------
-
-/**
- * Observa em tempo real as instÃ¢ncias do ciclo ativo para um usuÃ¡rio.
- * Retorna a funÃ§Ã£o de cancelamento (unsubscribe).
- */
-export function observarInstanciasDoUsuario(
-  moradiaId: string,
-  usuarioId: string,
-  onChange: (instancias: InstanciaTarefa[]) => void,
-): () => void {
-  const q = query(
-    collection(db, 'instancias_tarefa'),
-    where('moradiaId', '==', moradiaId),
-    where('usuarioId', '==', usuarioId),
+    return { participantes: ciclo.participantes ?? null, cargas };
+  });
+  const carga = calcularCargaNaJanela(
+    participantes.map((p) => p.uid),
+    semanasAnteriores,
   );
 
-  return onSnapshot(q, (snapshot) => {
-    const agora = new Date();
-    // Filtra apenas as do mÃªs/ano corrente no cliente
-    const instancias = snapshot.docs
-      .map((d) => docParaInstancia(d.id, d.data()))
-      .filter((i) => {
-        return (
-          i.atribuidaEm.getFullYear() === agora.getFullYear() &&
-          i.atribuidaEm.getMonth() === agora.getMonth()
-        );
-      })
-      .sort((a, b) => a.status.localeCompare(b.status));
+  const atribuicoes = distribuirOcorrencias(ocorrencias, participantes, carga);
 
-    onChange(instancias);
+  const cicloId = idDaSemana(moradiaId, inicio);
+  const cicloRef = doc(db, 'ciclos', cicloId);
+  const numeroCiclo = Math.ceil(inicio.getDate() / 7);
+  const dadosCiclo = {
+    moradiaId,
+    tipo: 'semanal' as const,
+    mes: inicio.getMonth(),
+    ano: inicio.getFullYear(),
+    numeroCiclo,
+    inicioCiclo: Timestamp.fromDate(inicio),
+    fimCiclo: Timestamp.fromDate(fim),
+    participantes: participantes.map((p) => p.uid),
+    status: statusPelaData(inicio, fim, agora),
+    geradoPor: auth.currentUser?.uid ?? null,
+    geradoEm: serverTimestamp(),
+  };
+
+  // A transação relê a semana: se outro celular gerou primeiro, usa a dele
+  const existente = await runTransaction(db, async (transacao) => {
+    const snap = await transacao.get(cicloRef);
+    if (snap.exists()) return snap.data();
+
+    transacao.set(cicloRef, dadosCiclo);
+    atribuicoes.forEach((a, indice) => {
+      transacao.set(doc(db, 'instancias_tarefa', `${cicloId}_${indice}`), {
+        cicloId,
+        numeroCiclo,
+        tarefaId: a.tarefaId,
+        tarefaNome: a.tarefaNome,
+        tarefaPeso: a.tarefaPeso,
+        moradiaId,
+        usuarioId: a.usuarioId,
+        usuarioNome: a.usuarioNome,
+        status: 'pendente' as StatusInstancia,
+        fotos: [],
+        atribuidaEm: serverTimestamp(),
+        concluidaEm: null,
+        dataPrevista: Timestamp.fromDate(a.dataPrevista),
+        prazoFim: Timestamp.fromDate(a.prazoFim),
+        ...(a.descricao ? { descricao: a.descricao } : {}),
+      });
+    });
+    return null;
+  });
+
+  return docParaCiclo(cicloId, existente ?? { ...dadosCiclo, geradoEm: Timestamp.fromDate(agora) });
+}
+
+/** Ocorrências da semana atual (gera a semana se preciso). */
+export async function buscarSemanaAtualComInstancias(
+  moradiaId: string,
+): Promise<{ ciclo: Ciclo | null; instancias: InstanciaTarefa[] }> {
+  const ciclo = await garantirSemanaAtual(moradiaId);
+  if (!ciclo) return { ciclo: null, instancias: [] };
+  return { ciclo, instancias: await buscarInstanciasDoCiclo(moradiaId, ciclo.id) };
+}
+
+// ---------------------------------------------------------------------------
+// Fotos e conclusão
+// ---------------------------------------------------------------------------
+
+/** Salva a lista de fotos de comprovação de uma ocorrência. */
+export async function salvarFotosInstancia(instanciaId: string, fotos: string[]): Promise<void> {
+  if (!instanciaId || instanciaId.startsWith('mock-')) return;
+  const ref = doc(db, 'instancias_tarefa', instanciaId);
+  // Telas antigas ainda podem abrir uma tarefa sem ocorrência sorteada: aí não há onde salvar
+  if (!(await getDoc(ref)).exists()) return;
+  await updateDoc(ref, { fotos });
+}
+
+/**
+ * Conclui uma ocorrência e soma o peso dela nos pontos do ranking do responsável.
+ * O cadastro da tarefa não muda: ele vale para todas as semanas.
+ */
+export async function concluirInstancia(instanciaId: string, fotos: string[] = []): Promise<void> {
+  if (!instanciaId || instanciaId.startsWith('mock-')) return;
+  const uidLogado = auth.currentUser?.uid;
+  const refInst = doc(db, 'instancias_tarefa', instanciaId);
+
+  await runTransaction(db, async (transacao) => {
+    const snapInst = await transacao.get(refInst);
+    if (!snapInst.exists()) return;
+
+    const dadosInst = snapInst.data();
+    const jaConcluida = dadosInst.status === 'concluida';
+    const moradiaId: string | undefined = dadosInst.moradiaId;
+    const usuarioId: string | undefined = dadosInst.usuarioId;
+    const peso = Math.max(0, Number(dadosInst.tarefaPeso ?? 1));
+    const deveSomarPontos = !jaConcluida && Boolean(moradiaId && usuarioId && uidLogado) && peso > 0;
+
+    let refMembro = null;
+    let pontosAtuais = 0;
+    if (deveSomarPontos && moradiaId && usuarioId) {
+      refMembro = doc(db, 'moradias', moradiaId, 'membros', usuarioId);
+      const snapMembro = await transacao.get(refMembro);
+      pontosAtuais = snapMembro.exists() ? Number(snapMembro.data().pontosAcumulados ?? 0) : 0;
+    }
+
+    transacao.update(refInst, {
+      status: 'concluida' as StatusInstancia,
+      concluidaEm: serverTimestamp(),
+      fotos,
+    });
+
+    if (refMembro) {
+      transacao.set(
+        refMembro,
+        { pontosAcumulados: pontosAtuais + peso, atualizadoEm: serverTimestamp() },
+        { merge: true },
+      );
+    }
   });
 }
 
 // ---------------------------------------------------------------------------
-// UtilitÃ¡rio: resumo de progresso do ciclo
+// Resumo de progresso
 // ---------------------------------------------------------------------------
 
 export interface ResumoCiclo {
   total: number;
   concluidas: number;
   pendentes: number;
-  percentual: number; // 0â€“100
+  percentual: number; // 0–100
 }
 
 export function calcularResumoCiclo(instancias: InstanciaTarefa[]): ResumoCiclo {
@@ -558,47 +372,23 @@ export function calcularResumoCiclo(instancias: InstanciaTarefa[]): ResumoCiclo 
 }
 
 // ---------------------------------------------------------------------------
-// AtualizaÃ§Ã£o de status de ciclos (cronjob-like, chamado na abertura do app)
+// Status das semanas (chamado ao abrir as telas)
 // ---------------------------------------------------------------------------
 
-/**
- * Verifica e atualiza o status dos ciclos do mÃªs atual.
- * Deve ser chamado periodicamente (ex.: na abertura do app ou a cada hora).
- *
- * - Ciclos com `inicioCiclo` no passado e `fimCiclo` no futuro â†’ 'ativo'
- * - Ciclos com `fimCiclo` no passado â†’ 'encerrado'
- * - Demais â†’ 'futuro'
- */
+/** Atualiza o status gravado (futuro / ativo / encerrado) das semanas que mudaram. */
 export async function atualizarStatusCiclos(moradiaId: string): Promise<void> {
+  const ciclos = await listarCiclos(moradiaId);
   const agora = new Date();
-  const q = query(
-    collection(db, 'ciclos'),
-    where('moradiaId', '==', moradiaId),
-    where('ano', '==', agora.getFullYear()),
-    where('mes', '==', agora.getMonth()),
-  );
-  const snapshot = await getDocs(q);
   const batch = writeBatch(db);
+  let mudancas = 0;
 
-  snapshot.docs.forEach((docSnap) => {
-    const dados = docSnap.data();
-    const inicio: Date = dados.inicioCiclo?.toDate?.() ?? new Date(0);
-    const fim: Date = dados.fimCiclo?.toDate?.() ?? new Date(0);
-
-    let novoStatus: StatusCiclo;
-    if (agora >= inicio && agora <= fim) {
-      novoStatus = 'ativo';
-    } else if (agora > fim) {
-      novoStatus = 'encerrado';
-    } else {
-      novoStatus = 'futuro';
+  for (const ciclo of ciclos) {
+    const novoStatus = statusPelaData(ciclo.inicioCiclo, ciclo.fimCiclo, agora);
+    if (ciclo.status !== novoStatus) {
+      batch.update(doc(db, 'ciclos', ciclo.id), { status: novoStatus });
+      mudancas += 1;
     }
+  }
 
-    if (dados.status !== novoStatus) {
-      batch.update(docSnap.ref, { status: novoStatus });
-    }
-  });
-
-  await batch.commit();
+  if (mudancas > 0) await batch.commit();
 }
-

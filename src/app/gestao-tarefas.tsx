@@ -70,7 +70,7 @@ export default function GestaoTarefasScreen() {
         <Tile icone="calendar" tom="blue" />
         <View style={styles.avisoTexto}>
           <Text style={styles.avisoTitulo}>As mudanças valem a partir do próximo sorteio</Text>
-          <Text style={styles.avisoSub}>{descreverDiaDoSorteio(proximoSorteio())}</Text>
+          <Text style={styles.avisoSub}>{descreverDiaDoSorteio(proximoSorteio(new Date(), perfil?.inicioSemana))}</Text>
         </View>
       </View>
 

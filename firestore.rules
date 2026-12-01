@@ -140,13 +140,21 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Ciclos (semanas do mês geradas pelo motor de rotação)
+    // Ciclos (semanas do sorteio semanal; os antigos dividiam o mês em 4)
     // -------------------------------------------------------------------------
 
     match /ciclos/{cicloId} {
-      allow read: if ehMembroDaMoradia(resource.data.moradiaId);
-      // O motor de rotação roda pelo admin
-      allow create: if ehAdminDaMoradia(request.resource.data.moradiaId);
+      // Ler uma semana que ainda não existe é como o app confere se outro celular já a gerou
+      allow get: if (resource == null && estaAutenticado()) ||
+        (resource != null && ehMembroDaMoradia(resource.data.moradiaId));
+      allow list: if ehMembroDaMoradia(resource.data.moradiaId);
+
+      // Qualquer morador gera a semana (não há servidor), mas só com o id fixo
+      // "<moradia>_<AAAAMMDD>": assim a mesma semana nunca é criada duas vezes
+      allow create: if ehAdminDaMoradia(request.resource.data.moradiaId) ||
+        (ehMembroDaMoradia(request.resource.data.moradiaId) &&
+         request.resource.data.tipo == 'semanal' &&
+         cicloId.matches(request.resource.data.moradiaId + '_[0-9]{8}'));
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
 
       // Qualquer morador atualiza o status (ativo/encerrado) ao abrir o app
@@ -160,7 +168,18 @@ service cloud.firestore {
 
     match /instancias_tarefa/{instanciaId} {
       allow read: if ehMembroDaMoradia(resource.data.moradiaId);
-      allow create: if ehAdminDaMoradia(request.resource.data.moradiaId);
+
+      // Morador só cria ocorrências no mesmo lote que gera a semana delas
+      function semanaGeradaNesteLote(cicloId, moradiaId) {
+        let caminho = /databases/$(database)/documents/ciclos/$(cicloId);
+        return !exists(caminho) && existsAfter(caminho) &&
+          getAfter(caminho).data.moradiaId == moradiaId;
+      }
+
+      allow create: if ehAdminDaMoradia(request.resource.data.moradiaId) ||
+        (ehMembroDaMoradia(request.resource.data.moradiaId) &&
+         request.resource.data.cicloId is string &&
+         semanaGeradaNesteLote(request.resource.data.cicloId, request.resource.data.moradiaId));
       allow delete: if ehAdminDaMoradia(resource.data.moradiaId);
 
       // Troca pendente em que esta instância vai para quem está escrevendo
