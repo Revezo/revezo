@@ -68,6 +68,7 @@ function criarMockInstancia(usuarioAtualId?: string): InstanciaTarefa {
     atribuidaEm: new Date(),
     concluidaEm: null,
     prazoFim: new Date(),
+    dataPrevista: new Date(),
     descricao: DESCRICAO_LOUCA,
   };
 }
@@ -195,6 +196,7 @@ export default function DetalhesDaTarefaScreen() {
                   atribuidaEm: tarefa.criadaEm || new Date(),
                   concluidaEm: null,
                   prazoFim: null,
+                  dataPrevista: null,
                   descricao: tarefa.descricao,
                 };
               }
@@ -354,7 +356,7 @@ export default function DetalhesDaTarefaScreen() {
       novasFotos[indice] = key;
 
       if (instancia) {
-        await salvarFotosInstancia(instancia.id, novasFotos, instancia.tarefaId);
+        await salvarFotosInstancia(instancia.id, novasFotos);
         setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
         // Remove a URI local: a partir daqui, a URL assinada do R2 será usada
         setFotosUriLocais((prev) => {
@@ -445,7 +447,7 @@ export default function DetalhesDaTarefaScreen() {
               setEnviando(true);
               const fotosAtuaisFinal = instancia.fotos || [];
               if (instancia.id && !instancia.id.startsWith('mock-')) {
-                await concluirInstancia(instancia.id, fotosAtuaisFinal, instancia.tarefaId);
+                await concluirInstancia(instancia.id, fotosAtuaisFinal);
               }
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
               Alert.alert('Sucesso!', 'Tarefa finalizada com sucesso.', [

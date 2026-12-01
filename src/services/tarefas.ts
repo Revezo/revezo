@@ -19,7 +19,6 @@ import {
   proximoSorteioElegivel,
   validarDadosTarefa,
 } from '../types/tarefa';
-import { rodarMotorRotacao } from './ciclos';
 
 export class PermissaoNegadaError extends Error {
   constructor(mensagem = 'Apenas administradores da moradia podem gerenciar tarefas.') {
@@ -54,7 +53,8 @@ export async function cadastrarTarefa(
   const erros = validarDadosTarefa(dados);
   if (erros.length > 0) throw new DadosInvalidosError(erros);
 
-  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras);
+  // A tarefa entra no primeiro sorteio semanal que respeita a janela de antecedência
+  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil.inicioSemana);
 
   const referencia = await addDoc(collection(db, 'tarefas'), {
     moradiaId: perfil.moradiaId,
@@ -76,8 +76,6 @@ export async function cadastrarTarefa(
     proximoSorteio: sorteio,
   };
 
-  await reSortear(perfil.moradiaId, 'cadastro');
-
   return confirmacao;
 }
 
@@ -98,25 +96,11 @@ export async function atualizarTarefa(
     pesoDificuldade: dados.pesoDificuldade,
     prazoConclusaoDias: dados.prazoConclusaoDias,
     janelaAntecedenciaHoras: dados.janelaAntecedenciaHoras,
-    proximoSorteioElegivel: Timestamp.fromDate(proximoSorteioElegivel(dados.janelaAntecedenciaHoras)),
+    proximoSorteioElegivel: Timestamp.fromDate(
+      proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil.inicioSemana),
+    ),
     atualizadaEm: serverTimestamp(),
   });
-
-  await reSortear(perfil.moradiaId, 'edição');
-}
-
-/**
- * Roda o motor de rotação depois de uma mudança nas tarefas ou nos participantes.
- * Ciclos já publicados são mantidos; só os restantes são sorteados de novo.
- * Se o motor falhar, a mudança que o disparou não é desfeita.
- */
-export async function reSortear(moradiaId: string, motivo: string): Promise<void> {
-  try {
-    const tarefas = await listarTarefas(moradiaId);
-    await rodarMotorRotacao(moradiaId, tarefas);
-  } catch (erroMotor) {
-    console.warn(`[Motor de Rotação] Falha ao (re)sortear após ${motivo}:`, erroMotor);
-  }
 }
 
 export async function listarTarefas(moradiaId: string): Promise<Tarefa[]> {
@@ -157,6 +141,6 @@ function paraTarefa(id: string, dados: any): Tarefa {
 
 export async function excluirTarefa(perfil: PerfilUsuario | null, id: string): Promise<void> {
   if (!ehAdministrador(perfil)) throw new PermissaoNegadaError();
+  // As ocorrências já sorteadas na semana atual continuam; a tarefa sai do próximo sorteio
   await deleteDoc(doc(db, 'tarefas', id));
-  if (perfil) await reSortear(perfil.moradiaId, 'exclusão');
 }

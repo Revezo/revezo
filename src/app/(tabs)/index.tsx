@@ -18,15 +18,17 @@ import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
+import { buscarSemanaAtualComInstancias } from '@/services/ciclos';
 import { ehAdministrador } from '@/services/moradia';
-import { excluirTarefa, listarTarefas } from '@/services/tarefas';
-import {
-  DIAS_SEMANA,
-  Tarefa,
-  descreverDiaDoSorteio,
-  descreverFrequencia,
-  proximoSorteio,
-} from '@/types/tarefa';
+import { Ciclo, InstanciaTarefa } from '@/types/ciclo';
+import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
+
+/** Fotos de comprovação pedidas para concluir uma tarefa. */
+const FOTOS_NECESSARIAS = 3;
+
+function diaMes(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 const RADIUS = 31;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS; // ~194.78
@@ -35,25 +37,27 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
   const { usuario, perfil, carregando } = useSessao();
-  const [tarefas, setTarefas] = useState<Tarefa[]>([]);
-  const [confirmandoId, setConfirmandoId] = useState<string | null>(null);
-  const [excluindoId, setExcluindoId] = useState<string | null>(null);
-  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
+  // Só as ocorrências da semana atual que foram sorteadas para quem está logado
+  const [tarefas, setTarefas] = useState<InstanciaTarefa[]>([]);
+  const [semana, setSemana] = useState<Ciclo | null>(null);
   const [recarregando, setRecarregando] = useState(false);
   const [seletorAberto, setSeletorAberto] = useState(false);
 
-  // Controle local de fotos por tarefa
-  const [fotosTarefas] = useState<Record<string, number>>({});
+  const moradiaId = perfil?.moradiaId;
+  const uid = perfil?.uid;
+  const inicioSemana = perfil?.inicioSemana;
 
   const atualizarLista = useCallback(async () => {
-    if (!perfil) return;
+    if (!moradiaId || !uid) return;
     try {
-      const lista = await listarTarefas(perfil.moradiaId);
-      setTarefas(lista);
+      // Gera o sorteio da semana se ainda não existir (qualquer morador pode)
+      const { ciclo, instancias } = await buscarSemanaAtualComInstancias(moradiaId);
+      setSemana(ciclo);
+      setTarefas(instancias.filter((i) => i.usuarioId === uid));
     } catch (erro: any) {
       Alert.alert('Erro ao carregar tarefas', erro.message);
     }
-  }, [perfil]);
+  }, [moradiaId, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -67,28 +71,11 @@ export default function HomeScreen() {
     setRecarregando(false);
   };
 
-  const excluir = async (tarefa: Tarefa) => {
-    setErroExclusao(null);
-    setExcluindoId(tarefa.id);
-    try {
-      await excluirTarefa(perfil, tarefa.id);
-      setConfirmandoId(null);
-      await atualizarLista();
-    } catch (erro: any) {
-      setErroExclusao(erro.message ?? 'Não foi possível excluir a tarefa.');
-    } finally {
-      setExcluindoId(null);
-    }
-  };
+  const isTarefaConcluida = (t: InstanciaTarefa) => t.status === 'concluida';
 
-  // Fotos necessárias por tarefa (baseado no peso ou mínimo 1)
-  const getFotosNecessarias = (_t: Tarefa) => 3;
-  const getFotosConcluidas = (t: Tarefa) => t.fotos?.length ?? fotosTarefas[t.id] ?? 0;
-  const isTarefaConcluida = (t: Tarefa) => getFotosConcluidas(t) >= getFotosNecessarias(t);
-
-  // Cálculo de dias restantes para o sorteio
+  // Dias até o próximo sorteio: o fim da semana atual (ou, sem semana, o próximo dia de início)
   const { diasRestantesTexto, sorteioSubtitulo } = useMemo(() => {
-    const sorteio = proximoSorteio();
+    const sorteio = semana?.fimCiclo ?? proximoSorteio(new Date(), inicioSemana);
     const agora = new Date();
     const diffMs = sorteio.getTime() - agora.getTime();
     const dias = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
@@ -97,20 +84,18 @@ export default function HomeScreen() {
     const sorteioSubtitulo = descreverDiaDoSorteio(sorteio);
 
     return { diasRestantesTexto, sorteioSubtitulo };
-  }, []);
+  }, [semana, inicioSemana]);
 
-  // Agrupamento de tarefas por dia
+  // Agrupamento das tarefas pelo dia em que devem ser feitas
   const tarefasPorDia = useMemo(() => {
-    const grupos: Record<string, Tarefa[]> = {};
-    tarefas.forEach((t) => {
-      let diaLabel = 'Neste ciclo';
-      if (t.proximoSorteioElegivel) {
-        const d = new Date(t.proximoSorteioElegivel);
-        const diaSem = DIAS_SEMANA[d.getDay()];
-        const dia = String(d.getDate()).padStart(2, '0');
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        diaLabel = `${diaSem}. ${dia}/${mes}`;
-      }
+    const ordenadas = [...tarefas].sort(
+      (a, b) => (a.dataPrevista?.getTime() ?? 0) - (b.dataPrevista?.getTime() ?? 0) || b.tarefaPeso - a.tarefaPeso,
+    );
+    const grupos: Record<string, InstanciaTarefa[]> = {};
+    ordenadas.forEach((t) => {
+      const diaLabel = t.dataPrevista
+        ? `${DIAS_SEMANA[t.dataPrevista.getDay()]}. ${diaMes(t.dataPrevista)}`
+        : 'Nesta semana';
       if (!grupos[diaLabel]) grupos[diaLabel] = [];
       grupos[diaLabel].push(t);
     });
@@ -196,8 +181,8 @@ export default function HomeScreen() {
           <Text style={styles.greetingName}>{primeiroNome}</Text>
           <Text style={styles.greetingSub}>
             {pendentes === 0
-              ? 'Tudo certo! Você concluiu as tarefas do ciclo.'
-              : `Você tem ${pendentes} ${pendentes === 1 ? 'tarefa' : 'tarefas'} em aberto neste ciclo.`}
+              ? 'Tudo certo! Você concluiu as tarefas da semana.'
+              : `Você tem ${pendentes} ${pendentes === 1 ? 'tarefa' : 'tarefas'} em aberto nesta semana.`}
           </Text>
         </View>
 
@@ -286,19 +271,9 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Faixa de erro de exclusão */}
-        {erroExclusao && (
-          <View style={styles.faixaErro}>
-            <Text style={styles.faixaErroTexto}>{erroExclusao}</Text>
-            <TouchableOpacity onPress={() => setErroExclusao(null)}>
-              <Text style={styles.faixaErroFechar}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Cabeçalho da Seção "Tarefas do ciclo" */}
+        {/* Cabeçalho da seção "Suas tarefas da semana" */}
         <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Tarefas do ciclo</Text>
+          <Text style={styles.sectionTitle}>Suas tarefas da semana</Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>{pendentes} em aberto</Text>
           </View>
@@ -308,18 +283,20 @@ export default function HomeScreen() {
         {totalTarefas === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              {admin
-                ? 'Nenhuma tarefa cadastrada ainda. Comece criando a primeira para sua moradia!'
-                : 'A moradia ainda não tem tarefas cadastradas neste ciclo.'}
+              {semana
+                ? 'Nenhuma tarefa foi sorteada para você nesta semana.'
+                : admin
+                  ? 'Ainda não há tarefas sorteadas. Cadastre as tarefas da moradia e o sorteio da semana sai na hora.'
+                  : 'Ainda não há tarefas sorteadas nesta semana.'}
             </Text>
-            {admin && (
+            {admin && !semana && (
               <TouchableOpacity
                 style={styles.btnCriarVazio}
                 activeOpacity={0.8}
                 onPress={() => router.push('/nova-tarefa')}
               >
                 <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-                <Text style={styles.btnCriarVazioTexto}>Cadastrar primeira tarefa</Text>
+                <Text style={styles.btnCriarVazioTexto}>Cadastrar tarefa</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -330,9 +307,9 @@ export default function HomeScreen() {
               <View style={styles.taskList}>
                 {listaDoDia.map((tarefa) => {
                   const concluida = isTarefaConcluida(tarefa);
-                  const necessarias = getFotosNecessarias(tarefa);
-                  const concluidasFotos = getFotosConcluidas(tarefa);
-                  const meta = visualDaTarefa(tarefa.nome);
+                  const necessarias = FOTOS_NECESSARIAS;
+                  const concluidasFotos = tarefa.fotos.filter(Boolean).length;
+                  const meta = visualDaTarefa(tarefa.tarefaNome);
 
                   const tileBg =
                     meta.tone === 'blue'
@@ -369,10 +346,10 @@ export default function HomeScreen() {
                       </View>
 
                       <View style={styles.taskBody}>
-                        <Text style={styles.taskTitle}>{tarefa.nome}</Text>
-                        <Text style={styles.taskWhen}>
-                          {descreverFrequencia(tarefa.frequencia)}
-                        </Text>
+                        <Text style={styles.taskTitle}>{tarefa.tarefaNome}</Text>
+                        {tarefa.prazoFim && (
+                          <Text style={styles.taskWhen}>Até {diaMes(tarefa.prazoFim)}</Text>
+                        )}
 
                         {/* Indicador de peso com bolinhas */}
                         <View style={styles.weightRow}>
@@ -383,37 +360,13 @@ export default function HomeScreen() {
                                 key={num}
                                 style={[
                                   styles.weightDot,
-                                  num <= tarefa.pesoDificuldade && styles.weightDotOn,
+                                  num <= tarefa.tarefaPeso && styles.weightDotOn,
                                 ]}
                               />
                             ))}
                           </View>
                         </View>
 
-                        {/* Confirmação de exclusão pelo administrador */}
-                        {admin && confirmandoId === tarefa.id && (
-                          <View style={styles.confirmacao}>
-                            <Text style={styles.confirmacaoTexto}>Remover dos sorteios?</Text>
-                            <View style={styles.confirmacaoBotoes}>
-                              <TouchableOpacity
-                                style={styles.confirmacaoBotao}
-                                onPress={() => setConfirmandoId(null)}
-                                disabled={excluindoId === tarefa.id}
-                              >
-                                <Text style={styles.manter}>Manter</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                style={styles.confirmacaoBotao}
-                                onPress={() => excluir(tarefa)}
-                                disabled={excluindoId === tarefa.id}
-                              >
-                                <Text style={styles.confirmarExclusaoTexto}>
-                                  {excluindoId === tarefa.id ? 'Excluindo...' : 'Confirmar'}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        )}
                       </View>
 
                       <View style={styles.taskSide}>
@@ -453,21 +406,13 @@ export default function HomeScreen() {
                           ) : (
                             <View style={styles.photosBtnInner}>
                               <Text style={[styles.photosBtnText, { color: colors.primaryInk }]}>
-                                {concluidasFotos}/{necessarias} {necessarias === 1 ? 'foto' : 'fotos'}
+                                {concluidasFotos}/{necessarias} fotos
                               </Text>
                               <AppIcon name="arrowRight" size={14} color={colors.primaryInk} strokeWidth={2.4} />
                             </View>
                           )}
                         </TouchableOpacity>
 
-                        {admin && confirmandoId !== tarefa.id && (
-                          <TouchableOpacity
-                            onPress={() => setConfirmandoId(tarefa.id)}
-                            style={{ marginTop: 4 }}
-                          >
-                            <Text style={styles.excluir}>Excluir</Text>
-                          </TouchableOpacity>
-                        )}
                       </View>
                     </TouchableOpacity>
                   );
@@ -840,40 +785,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Bold',
     fontSize: 12.5,
   },
-  excluir: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 12,
-  },
-  confirmacao: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.stroke,
-  },
-  confirmacaoTexto: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 12,
-    color: colors.textDark,
-    marginBottom: 6,
-  },
-  confirmacaoBotoes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  confirmacaoBotao: {
-    marginRight: 16,
-  },
-  manter: {
-    color: colors.textMuted,
-    fontFamily: 'Manrope-Bold',
-    fontSize: 12,
-  },
-  confirmarExclusaoTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 12,
-  },
 
   // Estado Vazio
   emptyCard: {
@@ -914,27 +825,6 @@ const styles = StyleSheet.create({
   },
 
   // Faixa de Erro
-  faixaErro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEE2E2',
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 14,
-  },
-  faixaErroTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    flex: 1,
-    paddingRight: 10,
-  },
-  faixaErroFechar: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 13,
-  },
 
   // Estilos de Onboarding / Sem moradia
 });

@@ -2,7 +2,6 @@ import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { collection, getDocs, query, where } from 'firebase/firestore';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,8 +14,12 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { db } from '../firebaseConfig';
-import { atualizarStatusCiclos, buscarInstanciasDoCiclo } from '../services/ciclos';
+import {
+  atualizarStatusCiclos,
+  buscarInstanciasDoCiclo,
+  listarCiclos,
+  ultimoDiaDoCiclo,
+} from '../services/ciclos';
 import { Ciclo } from '../types/ciclo';
 
 const MESES_ABREV = [
@@ -24,18 +27,9 @@ const MESES_ABREV = [
   'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
 ];
 
-function parseData(valor: any): Date {
-  if (!valor) return new Date();
-  if (typeof valor.toDate === 'function') return valor.toDate();
-  if (valor instanceof Date) return valor;
-  if (typeof valor.seconds === 'number') return new Date(valor.seconds * 1000);
-  const d = new Date(valor);
-  return isNaN(d.getTime()) ? new Date() : d;
-}
-
 function formatarPeriodoCiclo(ciclo: Ciclo): string {
   const ini = new Date(ciclo.inicioCiclo);
-  const fim = new Date(ciclo.fimCiclo);
+  const fim = ultimoDiaDoCiclo(ciclo);
   const dIni = String(ini.getDate()).padStart(2, '0');
   const dFim = String(fim.getDate()).padStart(2, '0');
   const mIni = MESES_ABREV[ini.getMonth()];
@@ -67,26 +61,7 @@ export default function HistoricoListaScreen() {
     try {
       await atualizarStatusCiclos(perfil.moradiaId);
 
-      const q = query(
-        collection(db, 'ciclos'),
-        where('moradiaId', '==', perfil.moradiaId),
-      );
-      const snapshot = await getDocs(q);
-
-      const todosDocs = snapshot.docs.map((d) => {
-        const dados = d.data();
-        return {
-          id: d.id,
-          moradiaId: dados.moradiaId,
-          mes: dados.mes,
-          ano: dados.ano,
-          numeroCiclo: dados.numeroCiclo,
-          inicioCiclo: parseData(dados.inicioCiclo),
-          fimCiclo: parseData(dados.fimCiclo),
-          geradoEm: parseData(dados.geradoEm),
-          status: dados.status ?? 'futuro',
-        } as Ciclo;
-      });
+      const todosDocs = await listarCiclos(perfil.moradiaId);
 
       const docsHistorico = todosDocs.filter((c) => c.status !== 'futuro');
 
@@ -214,7 +189,9 @@ export default function HistoricoListaScreen() {
                       {formatarPeriodoCiclo(item.ciclo)}
                     </Text>
                     <Text style={styles.cicloSemanaLabel}>
-                      Ciclo {item.ciclo.numeroCiclo} de 4
+                      {item.ciclo.tipo === 'semanal'
+                        ? `${item.total} ${item.total === 1 ? 'tarefa' : 'tarefas'}`
+                        : `Ciclo ${item.ciclo.numeroCiclo} de 4`}
                     </Text>
                   </View>
 

@@ -14,15 +14,21 @@ import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
-import { buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
+import { atualizarInicioSemana, buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
+import { DiaInicioSemana } from '@/types/tarefa';
 
 const COR_PERIGO_TEXTO = '#8C3324';
 
 const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
 
+const NOME_DO_DIA: Record<DiaInicioSemana, string> = {
+  domingo: 'Domingo',
+  segunda: 'Segunda',
+};
+
 export default function PerfilScreen() {
   const insets = useSafeAreaInsets();
-  const { usuario, perfil, carregando } = useSessao();
+  const { usuario, perfil, carregando, recarregarPerfil } = useSessao();
   const { trocarFoto, enviando, fotoUrl, folha } = useTrocarFotoPerfil();
 
   // Ainda local: a persistência da gamificação na moradia virá numa próxima etapa
@@ -62,6 +68,29 @@ export default function PerfilScreen() {
   const inicial = nomeExibicao.charAt(0).toUpperCase();
 
   const abrirMeuPerfil = () => router.push('/meu-perfil');
+
+  // O dia vale para a moradia toda; a semana em andamento continua até o fim
+  const escolherInicioSemana = () => {
+    Alert.alert(
+      'Início da semana',
+      'O sorteio semanal acontece neste dia, às 8h. A troca vale a partir da próxima semana.',
+      [
+        ...(Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
+          text: NOME_DO_DIA[dia],
+          onPress: async () => {
+            if (dia === perfil.inicioSemana) return;
+            try {
+              await atualizarInicioSemana(perfil, dia);
+              await recarregarPerfil();
+            } catch (erro: any) {
+              Alert.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
+            }
+          },
+        })),
+        { text: 'Cancelar', style: 'cancel' as const },
+      ],
+    );
+  };
 
   const confirmarSaida = () => {
     Alert.alert('Sair da conta', 'Deseja mesmo sair da sua conta?', [
@@ -176,6 +205,14 @@ export default function PerfilScreen() {
                 titulo="Promoção de admin"
                 subtitulo="Promover outro morador a administrador"
                 onPress={() => router.push('/promocao-admin')}
+              />
+              <Linha
+                icone="calendar"
+                tom="green"
+                titulo="Início da semana"
+                subtitulo="Dia do sorteio semanal"
+                valor={NOME_DO_DIA[perfil.inicioSemana]}
+                onPress={escolherInicioSemana}
               />
               <Linha
                 icone="medal"

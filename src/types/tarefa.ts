@@ -66,9 +66,32 @@ export const ROTULOS_PESO: Record<number, string> = {
 
 export const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-/** O sorteio semanal acontece toda segunda-feira às 8h. */
-export const DIA_DO_SORTEIO = 1;
+/** Dia em que a semana da moradia começa (e o sorteio acontece). O admin escolhe. */
+export type DiaInicioSemana = 'domingo' | 'segunda';
+export const DIA_INICIO_PADRAO: DiaInicioSemana = 'segunda';
+
+/** Horário do sorteio semanal, no dia de início da semana. */
 export const HORA_DO_SORTEIO = 8;
+
+/** 0 = domingo, 1 = segunda (como em Date.getDay()). */
+export function numeroDoDiaDeInicio(dia: DiaInicioSemana): number {
+  return dia === 'domingo' ? 0 : 1;
+}
+
+/** Aceita o valor gravado na moradia; qualquer outra coisa vira o padrão. */
+export function lerDiaInicioSemana(valor: unknown): DiaInicioSemana {
+  return valor === 'domingo' || valor === 'segunda' ? valor : DIA_INICIO_PADRAO;
+}
+
+/** Início (dia escolhido, às 8h) da semana que contém a data de referência. */
+export function inicioDaSemana(referencia: Date, dia: DiaInicioSemana = DIA_INICIO_PADRAO): Date {
+  const inicio = new Date(referencia);
+  inicio.setHours(HORA_DO_SORTEIO, 0, 0, 0);
+  const recuo = (inicio.getDay() - numeroDoDiaDeInicio(dia) + 7) % 7;
+  inicio.setDate(inicio.getDate() - recuo);
+  if (inicio > referencia) inicio.setDate(inicio.getDate() - 7);
+  return inicio;
+}
 
 export function paraInteiro(texto: string): number {
   const numero = parseInt(String(texto).replace(/[^0-9]/g, ''), 10);
@@ -76,17 +99,13 @@ export function paraInteiro(texto: string): number {
 }
 
 /** Primeiro sorteio semanal que acontece depois da data de referência. */
-export function proximoSorteio(referencia: Date = new Date()): Date {
-  const data = new Date(referencia);
-  data.setHours(HORA_DO_SORTEIO, 0, 0, 0);
-
-  let tentativas = 0;
-  while ((data <= referencia || data.getDay() !== DIA_DO_SORTEIO) && tentativas < 10) {
-    data.setDate(data.getDate() + 1);
-    data.setHours(HORA_DO_SORTEIO, 0, 0, 0);
-    tentativas += 1;
-  }
-  return data;
+export function proximoSorteio(
+  referencia: Date = new Date(),
+  dia: DiaInicioSemana = DIA_INICIO_PADRAO,
+): Date {
+  const proximo = inicioDaSemana(referencia, dia);
+  proximo.setDate(proximo.getDate() + 7);
+  return proximo;
 }
 
 /**
@@ -97,10 +116,12 @@ export function proximoSorteio(referencia: Date = new Date()): Date {
 export function proximoSorteioElegivel(
   janelaAntecedenciaHoras: number | null,
   agora: Date = new Date(),
+  dia: DiaInicioSemana = DIA_INICIO_PADRAO,
 ): Date {
   const horas = janelaAntecedenciaHoras ?? 0;
   const limite = new Date(agora.getTime() + horas * 60 * 60 * 1000);
-  return proximoSorteio(limite);
+  // O sorteio que acontece exatamente no limite ainda vale
+  return proximoSorteio(new Date(limite.getTime() - 1), dia);
 }
 
 const NOMES_DOS_DIAS = [

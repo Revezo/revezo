@@ -2,7 +2,7 @@
  * Preferências do usuário guardadas neste aparelho.
  *
  * Por enquanto só ficam salvas: o app ainda não envia notificações nem usa o
- * formato de hora ou o primeiro dia da semana em outras telas.
+ * formato de hora em outras telas. O início da semana é da moradia (o admin escolhe no Perfil).
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,10 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 const CHAVE = 'revezo:preferencias';
 
-export type DiaInicioSemana = 'domingo' | 'segunda';
-
 export interface Preferencias {
-  primeiroDiaSemana: DiaInicioSemana;
   formato24h: boolean;
   notificacoes: {
     ativas: boolean;
@@ -26,7 +23,6 @@ export interface Preferencias {
 }
 
 const PADRAO: Preferencias = {
-  primeiroDiaSemana: 'segunda',
   formato24h: true,
   notificacoes: {
     ativas: true,

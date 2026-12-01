@@ -16,6 +16,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
+import { DiaInicioSemana, lerDiaInicioSemana } from '../types/tarefa';
 
 export type Papel = 'admin' | 'morador';
 
@@ -31,6 +32,8 @@ export interface PerfilUsuario {
   fotoUrl?: string;
   moradiaId: string;
   moradiaNome: string;
+  /** Dia em que a semana da moradia começa e o sorteio acontece. */
+  inicioSemana: DiaInicioSemana;
   papel: Papel;
 }
 
@@ -88,6 +91,7 @@ export async function carregarPerfil(
     fotoUrl: typeof dados.fotoUrl === 'string' && dados.fotoUrl ? dados.fotoUrl : undefined,
     moradiaId,
     moradiaNome: moradiaSnap.exists() ? moradiaSnap.data().nome ?? 'Moradia' : 'Moradia',
+    inicioSemana: lerDiaInicioSemana(moradiaSnap.exists() ? moradiaSnap.data().inicioSemana : undefined),
     papel,
   };
 }
@@ -224,6 +228,7 @@ export async function criarMoradiaComoAdmin(
     apelido: apelidoInformado || undefined,
     moradiaId: moradiaRef.id,
     moradiaNome: nome,
+    inicioSemana: lerDiaInicioSemana(undefined),
     papel: 'admin',
   };
 
@@ -309,6 +314,7 @@ export async function entrarMoradiaComCodigo(
     apelido: apelidoInformado || undefined,
     moradiaId,
     moradiaNome: moradiaSnap.data()?.nome ?? 'Moradia',
+    inicioSemana: lerDiaInicioSemana(moradiaSnap.data()?.inicioSemana),
     papel,
   };
 
@@ -389,6 +395,20 @@ export async function atualizarDadosMoradia(
     nome: validarNomeMoradia(dados.nome),
     endereco: dados.endereco.trim(),
   });
+}
+
+/**
+ * Escolhe o dia em que a semana da moradia começa (e o sorteio acontece). Só administradores.
+ * A semana em andamento não muda: o novo dia vale a partir da próxima.
+ */
+export async function atualizarInicioSemana(
+  perfil: PerfilUsuario | null,
+  inicioSemana: DiaInicioSemana,
+): Promise<void> {
+  if (!perfil || !ehAdministrador(perfil)) {
+    throw new Error('Apenas administradores da moradia podem mudar o início da semana.');
+  }
+  await updateDoc(doc(db, 'moradias', perfil.moradiaId), { inicioSemana });
 }
 
 /**

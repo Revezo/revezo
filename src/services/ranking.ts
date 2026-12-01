@@ -10,7 +10,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { Ciclo, InstanciaTarefa } from '../types/ciclo';
-import { docParaInstancia } from './ciclos';
+import { docParaCiclo, docParaInstancia } from './ciclos';
 
 const MESES_ABREV = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -36,15 +36,6 @@ export interface DadosRanking {
   usuarioAtual: MoradorRanking | null;
   maxPontos: number;
   rotuloCicloAtual: string;
-}
-
-function parseData(valor: any): Date {
-  if (!valor) return new Date();
-  if (typeof valor.toDate === 'function') return valor.toDate();
-  if (valor instanceof Date) return valor;
-  if (typeof valor.seconds === 'number') return new Date(valor.seconds * 1000);
-  const d = new Date(valor);
-  return Number.isNaN(d.getTime()) ? new Date() : d;
 }
 
 function calcularStreakCiclos(
@@ -94,20 +85,7 @@ export async function carregarRankingMoradia(
     getDocs(query(collection(db, 'instancias_tarefa'), where('moradiaId', '==', moradiaId))),
   ]);
 
-  const ciclos: Ciclo[] = ciclosSnap.docs.map((d) => {
-    const dados = d.data();
-    return {
-      id: d.id,
-      moradiaId: dados.moradiaId,
-      mes: dados.mes,
-      ano: dados.ano,
-      numeroCiclo: dados.numeroCiclo,
-      inicioCiclo: parseData(dados.inicioCiclo),
-      fimCiclo: parseData(dados.fimCiclo),
-      geradoEm: parseData(dados.geradoEm),
-      status: dados.status ?? 'futuro',
-    };
-  });
+  const ciclos: Ciclo[] = ciclosSnap.docs.map((d) => docParaCiclo(d.id, d.data()));
 
   const instancias: InstanciaTarefa[] = instanciasSnap.docs.map((d) =>
     docParaInstancia(d.id, d.data()),
@@ -115,6 +93,8 @@ export async function carregarRankingMoradia(
 
   const agora = new Date();
   const cicloAtivo =
+    // A semana atual vem antes de um ciclo antigo (mês dividido em 4) que ainda cubra a data
+    ciclos.find((c) => c.tipo === 'semanal' && agora >= c.inicioCiclo && agora < c.fimCiclo) ??
     ciclos.find((c) => agora >= c.inicioCiclo && agora <= c.fimCiclo) ??
     ciclos.find(
       (c) =>

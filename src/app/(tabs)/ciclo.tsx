@@ -23,27 +23,41 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   atualizarStatusCiclos,
-  buscarCicloAtivo,
-  buscarCiclosDoMes,
-  buscarInstanciasDoCiclo,
+  buscarSemanaAtualComInstancias,
   calcularResumoCiclo,
-  rodarMotorRotacao,
+  ultimoDiaDoCiclo,
 } from '@/services/ciclos';
-import { listarTarefas } from '@/services/tarefas';
-import { InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
+import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
+import { DIAS_SEMANA } from '@/types/tarefa';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+function diaMes(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Ex.: "Qua. 03/12 · até 05/12". */
 function formatarHorarioExecucao(instancia: InstanciaTarefa): string {
-  if (instancia.prazoFim) {
-    const d = new Date(instancia.prazoFim);
-    const dia = String(d.getDate()).padStart(2, '0');
-    const mes = String(d.getMonth() + 1).padStart(2, '0');
-    return `Até ${dia}/${mes}, entre 18h - 22h`;
+  const partes: string[] = [];
+  if (instancia.dataPrevista) {
+    partes.push(`${DIAS_SEMANA[instancia.dataPrevista.getDay()]}. ${diaMes(instancia.dataPrevista)}`);
   }
-  return 'Hoje, entre 18h - 22h';
+  if (instancia.prazoFim) partes.push(`até ${diaMes(instancia.prazoFim)}`);
+  return partes.join(' · ') || 'Nesta semana';
+}
+
+/** Ex.: "Semana de 01/12 a 07/12". */
+function formatarPeriodo(semana: Ciclo): string {
+  return `Semana de ${diaMes(semana.inicioCiclo)} a ${diaMes(ultimoDiaDoCiclo(semana))}`;
+}
+
+/** Ordem da lista: por dia, e no mesmo dia as mais pesadas primeiro. */
+function porDiaEPeso(a: InstanciaTarefa, b: InstanciaTarefa): number {
+  const diaA = a.dataPrevista?.getTime() ?? 0;
+  const diaB = b.dataPrevista?.getTime() ?? 0;
+  return diaA - diaB || b.tarefaPeso - a.tarefaPeso;
 }
 
 function verificarSeAtrasada(instancia: InstanciaTarefa): boolean {
@@ -167,38 +181,20 @@ export default function CiclosScreen() {
   const [recarregando, setRecarregando] = useState(false);
 
   const [instancias, setInstancias] = useState<InstanciaTarefa[]>([]);
+  const [semana, setSemana] = useState<Ciclo | null>(null);
   // Só na primeira visita a lista ainda não chegou; nas próximas a tela já está montada com os dados
   const [instanciasCarregadas, setInstanciasCarregadas] = useState(false);
 
   const carregarDados = useCallback(async () => {
     if (!perfil) return;
     try {
-      await atualizarStatusCiclos(perfil.moradiaId);
-
-      let ativo = await buscarCicloAtivo(perfil.moradiaId);
-
-      // Se ainda não existir nenhum ciclo ativo, tenta gerar automaticamente
-      if (!ativo) {
-        const ciclosExistentes = await buscarCiclosDoMes(perfil.moradiaId);
-        if (ciclosExistentes.length === 0) {
-          const tarefasCadastradas = await listarTarefas(perfil.moradiaId);
-          if (tarefasCadastradas.length > 0) {
-            await rodarMotorRotacao(perfil.moradiaId, tarefasCadastradas);
-            ativo = await buscarCicloAtivo(perfil.moradiaId);
-          }
-        } else {
-          // Usa o primeiro ciclo disponível se nenhum estiver explicitamente com status ativo
-          ativo = ciclosExistentes[0];
-        }
-      }
-
-
-      if (ativo) {
-        const lista = await buscarInstanciasDoCiclo(perfil.moradiaId, ativo.id);
-        setInstancias(lista);
-      } else {
-        setInstancias([]);
-      }
+      // Gera o sorteio da semana se ainda não existir (qualquer morador pode)
+      const { ciclo, instancias: lista } = await buscarSemanaAtualComInstancias(perfil.moradiaId);
+      setSemana(ciclo);
+      setInstancias(lista);
+      atualizarStatusCiclos(perfil.moradiaId).catch(() => {
+        // Só mantém o status gravado em dia; a tela já usa as datas
+      });
     } catch (e) {
       console.warn('Erro ao carregar dados do ciclo:', e);
     } finally {
@@ -257,8 +253,8 @@ export default function CiclosScreen() {
             onPress={() =>
               Alert.alert(
                 'Sobre os Ciclos',
-                'O Revezo divide o mês em 4 ciclos semanais. Cada morador recebe tarefas ' + 
-                'equilibradas pelo peso de dificuldade.',
+                'Toda semana o Revezo sorteia as tarefas entre os moradores. Quem recebeu menos ' +
+                'peso nas últimas 4 semanas recebe primeiro, para a carga ficar equilibrada.',
               )
             }
             accessibilityLabel="Ajuda"
@@ -278,6 +274,7 @@ export default function CiclosScreen() {
 
         {/* Card de Progresso do Ciclo */}
         <View style={styles.progressCard}>
+          {semana && <Text style={styles.progressPeriodo}>{formatarPeriodo(semana)}</Text>}
           <Text style={styles.progressTitle}>
             {resumo.concluidas} de {resumo.total} tarefas concluídas
           </Text>
@@ -308,14 +305,14 @@ export default function CiclosScreen() {
           <ActivityIndicator color={colors.primary} style={styles.listaCarregando} />
         ) : instancias.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Nenhuma tarefa neste ciclo</Text>
+            <Text style={styles.emptyTitle}>Nenhuma tarefa nesta semana</Text>
             <Text style={styles.emptySubtitle}>
-              Assim que o administrador cadastrar tarefas, o motor de rotação criará a lista
-              semanal automaticamente.
+              Assim que houver tarefas cadastradas e moradores no sorteio, as tarefas da semana
+              são sorteadas automaticamente.
             </Text>
           </View>
         ) : (
-          instancias.map((instancia) => (
+          [...instancias].sort(porDiaEPeso).map((instancia) => (
             <TarefaCardItem
               key={instancia.id}
               instancia={instancia}
@@ -396,6 +393,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
     marginBottom: 24,
+  },
+  progressPeriodo: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 12,
+    color: colors.textMuted,
+    marginBottom: 4,
   },
   progressTitle: {
     fontFamily: 'Sora-Bold',

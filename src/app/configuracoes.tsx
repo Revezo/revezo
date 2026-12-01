@@ -6,26 +6,11 @@ import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
-import { DiaInicioSemana, usePreferencias } from '@/services/preferencias';
-
-const NOME_DO_DIA: Record<DiaInicioSemana, string> = {
-  domingo: 'Domingo',
-  segunda: 'Segunda',
-};
+import { usePreferencias } from '@/services/preferencias';
 
 export default function ConfiguracoesScreen() {
   const { usuario } = useSessao();
   const { preferencias, atualizar } = usePreferencias();
-
-  const escolherPrimeiroDia = () => {
-    Alert.alert('Primeiro dia da semana', undefined, [
-      ...(Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
-        text: NOME_DO_DIA[dia],
-        onPress: () => atualizar({ ...preferencias, primeiroDiaSemana: dia }),
-      })),
-      { text: 'Cancelar', style: 'cancel' as const },
-    ]);
-  };
 
   const alterarSenha = () => {
     const email = usuario?.email;
@@ -55,12 +40,6 @@ export default function ConfiguracoesScreen() {
           titulo="Idioma"
           valor="Português (Brasil)"
           onPress={() => Alert.alert('Idioma', 'Por enquanto o Revezo está disponível só em português.')}
-        />
-        <Linha
-          icone="calendar"
-          titulo="Primeiro dia da semana"
-          valor={NOME_DO_DIA[preferencias.primeiroDiaSemana]}
-          onPress={escolherPrimeiroDia}
         />
         <Linha
           icone="clock"
