@@ -351,6 +351,9 @@ export async function buscarSemanaAtualComInstancias(
 // Fotos e conclusão
 // ---------------------------------------------------------------------------
 
+/** Fotos de comprovação exigidas para finalizar uma tarefa (o card pede até 3). */
+export const FOTOS_MINIMAS_PARA_FINALIZAR = 1;
+
 /** Salva a lista de fotos de comprovação de uma ocorrência. */
 export async function salvarFotosInstancia(instanciaId: string, fotos: string[]): Promise<void> {
   // Se a tarefa não existir mais, o updateDoc falha e a tela avisa (em vez de fingir que salvou)
@@ -358,46 +361,26 @@ export async function salvarFotosInstancia(instanciaId: string, fotos: string[])
 }
 
 /**
- * Conclui uma ocorrência e soma o peso dela nos pontos do ranking do responsável.
- * O cadastro da tarefa não muda: ele vale para todas as semanas.
+ * Conclui uma ocorrência. Os pontos (Ranking e painel) saem das tarefas concluídas,
+ * então não há contador para atualizar. O cadastro da tarefa não muda: vale para todas as semanas.
  */
 export async function concluirInstancia(instanciaId: string, fotos: string[] = []): Promise<void> {
-  const uidLogado = auth.currentUser?.uid;
+  if (fotos.filter(Boolean).length < FOTOS_MINIMAS_PARA_FINALIZAR) {
+    throw new Error('Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
+  }
   const refInst = doc(db, 'instancias_tarefa', instanciaId);
 
   await runTransaction(db, async (transacao) => {
     const snapInst = await transacao.get(refInst);
     // Sem isso, a tela mostraria "finalizada com sucesso" sem ter gravado nada
     if (!snapInst.exists()) throw new Error('Esta tarefa não existe mais.');
-
-    const dadosInst = snapInst.data();
-    const jaConcluida = dadosInst.status === 'concluida';
-    const moradiaId: string | undefined = dadosInst.moradiaId;
-    const usuarioId: string | undefined = dadosInst.usuarioId;
-    const peso = Math.max(0, Number(dadosInst.tarefaPeso ?? 1));
-    const deveSomarPontos = !jaConcluida && Boolean(moradiaId && usuarioId && uidLogado) && peso > 0;
-
-    let refMembro = null;
-    let pontosAtuais = 0;
-    if (deveSomarPontos && moradiaId && usuarioId) {
-      refMembro = doc(db, 'moradias', moradiaId, 'membros', usuarioId);
-      const snapMembro = await transacao.get(refMembro);
-      pontosAtuais = snapMembro.exists() ? Number(snapMembro.data().pontosAcumulados ?? 0) : 0;
-    }
+    if (snapInst.data().status === 'concluida') return;
 
     transacao.update(refInst, {
       status: 'concluida' as StatusInstancia,
       concluidaEm: serverTimestamp(),
       fotos,
     });
-
-    if (refMembro) {
-      transacao.set(
-        refMembro,
-        { pontosAcumulados: pontosAtuais + peso, atualizadoEm: serverTimestamp() },
-        { merge: true },
-      );
-    }
   });
 }
 

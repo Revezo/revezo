@@ -2,15 +2,16 @@
  * Serviço de Gamificação e Ranking (Firebase).
  *
  * Responsabilidades:
- *  - Buscar os moradores da moradia e seus pontos acumulados por casa
- *    (`moradias/{moradiaId}/membros/{uid}.pontosAcumulados`).
- *  - Calcular colocação no pódio, progresso, cumprimento e sequência de ciclos (streak).
+ *  - Buscar os moradores da moradia e somar os pontos de cada um: o peso das tarefas
+ *    que ele concluiu nesta moradia (a mesma conta do painel da Home, sem limite de dias).
+ *  - Calcular colocação no pódio, progresso, cumprimento e sequência de semanas sem atraso (streak).
  */
 
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { Ciclo, InstanciaTarefa } from '../types/ciclo';
 import { docParaCiclo, docParaInstancia } from './ciclos';
+import { ciclosSemAtraso, pontosTotais } from './painel';
 
 const MESES_ABREV = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -36,35 +37,6 @@ export interface DadosRanking {
   usuarioAtual: MoradorRanking | null;
   maxPontos: number;
   rotuloCicloAtual: string;
-}
-
-function calcularStreakCiclos(
-  ciclos: Ciclo[],
-  instancias: InstanciaTarefa[],
-  uid: string,
-): number {
-  const ciclosRelevantes = ciclos
-    .filter((c) => c.status === 'encerrado' || c.status === 'ativo')
-    .sort((a, b) => b.fimCiclo.getTime() - a.fimCiclo.getTime());
-
-  let streak = 0;
-
-  for (const ciclo of ciclosRelevantes) {
-    const doMorador = instancias.filter((i) => i.cicloId === ciclo.id && i.usuarioId === uid);
-    if (doMorador.length === 0) continue;
-
-    const todasConcluidas = doMorador.every((i) => i.status === 'concluida');
-    if (todasConcluidas) {
-      streak += 1;
-    } else if (ciclo.status === 'ativo') {
-      // Ciclo ativo em andamento ainda pode ser concluído sem quebrar a sequência anterior
-      continue;
-    } else {
-      break;
-    }
-  }
-
-  return streak;
 }
 
 function formatarRotuloCicloAtual(cicloAtivo: Ciclo | null): string {
@@ -133,10 +105,11 @@ export async function carregarRankingMoradia(
         membroDados.fotoUrl ||
         undefined;
 
-      const pontos = Math.max(0, Number(membroDados.pontosAcumulados ?? 0));
       const melhorSalva = Number(membroDados.melhorPosicao ?? 0);
 
       const minhasInstancias = instancias.filter((i) => i.usuarioId === uid);
+      // Calculado das tarefas: perfis antigos (antes do contador existir) também ficam certos
+      const pontos = pontosTotais(minhasInstancias);
       const totalTarefas = minhasInstancias.length;
       const concluidas = minhasInstancias.filter((i) => i.status === 'concluida').length;
       const cumprimentoPercent = totalTarefas > 0 ? Math.round((concluidas / totalTarefas) * 100) : 0;
@@ -156,7 +129,8 @@ export async function carregarRankingMoradia(
         );
       }
 
-      const streak = calcularStreakCiclos(ciclos, instancias, uid);
+      // Mesma regra do card 'Semanas sem atraso' da Home
+      const streak = ciclosSemAtraso(ciclos, minhasInstancias, agora);
 
       return {
         uid,

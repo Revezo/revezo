@@ -10,7 +10,20 @@ const UM_DIA_MS = 24 * 60 * 60 * 1000;
 /** Janela do card "Pontos em 30 dias". */
 export const DIAS_DOS_PONTOS = 30;
 
-/** Soma o peso das tarefas concluídas nos últimos `dias` (os mesmos pontos do ranking). */
+/** Pontos de uma tarefa concluída: o peso dela. */
+function pontosDaTarefa(instancia: InstanciaTarefa): number {
+  return Math.max(0, instancia.tarefaPeso);
+}
+
+/**
+ * Pontos do Ranking: o peso de todas as tarefas concluídas na moradia.
+ * É calculado a partir das tarefas (e não de um contador salvo), então nunca diverge do painel.
+ */
+export function pontosTotais(instancias: InstanciaTarefa[]): number {
+  return instancias.filter((i) => i.status === 'concluida').reduce((soma, i) => soma + pontosDaTarefa(i), 0);
+}
+
+/** Pontos do painel: o peso das tarefas concluídas nos últimos `dias`. */
 export function pontosNoPeriodo(
   instancias: InstanciaTarefa[],
   agora: Date = new Date(),
@@ -19,7 +32,7 @@ export function pontosNoPeriodo(
   const desde = agora.getTime() - dias * UM_DIA_MS;
   return instancias
     .filter((i) => i.status === 'concluida' && i.concluidaEm && i.concluidaEm.getTime() >= desde)
-    .reduce((soma, i) => soma + Math.max(0, i.tarefaPeso), 0);
+    .reduce((soma, i) => soma + pontosDaTarefa(i), 0);
 }
 
 /** Foi concluída dentro do prazo? Sem prazo, basta ter sido concluída. */
@@ -37,25 +50,27 @@ export function estaAtrasada(instancia: InstanciaTarefa, agora: Date = new Date(
 }
 
 /**
- * Semanas seguidas, da mais recente para trás, em que o morador concluiu todas as
- * suas tarefas no prazo. A semana em andamento não conta nem quebra a sequência;
- * semanas em que ele não recebeu tarefa são puladas.
+ * Sequência de semanas sem atraso (a mesma no painel da Home e no Ranking): semanas
+ * seguidas, da mais recente para trás, em que o morador concluiu todas as suas tarefas
+ * no prazo. A semana em andamento já conta quando está toda feita, e enquanto não
+ * está não quebra a sequência. Semanas em que ele não recebeu tarefa são puladas.
  */
 export function ciclosSemAtraso(
   ciclos: Ciclo[],
   minhas: InstanciaTarefa[],
   agora: Date = new Date(),
 ): number {
-  const encerrados = ciclos
-    .filter((c) => c.fimCiclo <= agora)
+  const jaComecaram = ciclos
+    .filter((c) => c.inicioCiclo <= agora)
     .sort((a, b) => b.fimCiclo.getTime() - a.fimCiclo.getTime());
 
   let sequencia = 0;
-  for (const ciclo of encerrados) {
+  for (const ciclo of jaComecaram) {
     const doCiclo = minhas.filter((i) => i.cicloId === ciclo.id);
     if (doCiclo.length === 0) continue;
-    if (!doCiclo.every(concluidaNoPrazo)) break;
-    sequencia += 1;
+    const emAndamento = ciclo.fimCiclo > agora;
+    if (doCiclo.every(concluidaNoPrazo)) sequencia += 1;
+    else if (!emAndamento) break;
   }
   return sequencia;
 }

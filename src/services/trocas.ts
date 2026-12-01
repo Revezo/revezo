@@ -21,6 +21,7 @@ import {
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { InstanciaTarefa } from '../types/ciclo';
@@ -110,6 +111,48 @@ export function observarTrocasRecebidasPendentes(
     (snapshot) => aoMudar(snapshot.docs.filter((d) => d.data().status === 'pendente').length),
     () => aoMudar(0),
   );
+}
+
+/**
+ * Cancela as propostas de troca ainda pendentes que envolvem uma tarefa que acabou de ser
+ * finalizada: ela não pode mais ser trocada, e quem recebeu a proposta não precisa
+ * descobrir isso só ao tentar aceitar. Quem finaliza é o responsável pela tarefa, ou
+ * seja, o proponente ou o destinatário de cada proposta, que as regras deixam atualizar.
+ */
+export async function cancelarTrocasPendentesDaInstancia(
+  moradiaId: string,
+  instanciaId: string,
+): Promise<number> {
+  const [comoOferecida, comoPedida] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, 'trocas'),
+        where('moradiaId', '==', moradiaId),
+        where('instanciaOrigemId', '==', instanciaId),
+      ),
+    ),
+    getDocs(
+      query(
+        collection(db, 'trocas'),
+        where('moradiaId', '==', moradiaId),
+        where('instanciaSolicitadaId', '==', instanciaId),
+      ),
+    ),
+  ]);
+
+  const pendentes = [...comoOferecida.docs, ...comoPedida.docs].filter((d) => d.data().status === 'pendente');
+  if (pendentes.length === 0) return 0;
+
+  const lote = writeBatch(db);
+  pendentes.forEach((d) =>
+    lote.update(d.ref, {
+      status: 'cancelada' as StatusTroca,
+      motivoRecusa: 'A tarefa foi finalizada antes da resposta.',
+      respondidaEm: serverTimestamp(),
+    }),
+  );
+  await lote.commit();
+  return pendentes.length;
 }
 
 /**

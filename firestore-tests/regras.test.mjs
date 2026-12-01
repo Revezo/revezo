@@ -5,6 +5,7 @@
  * Rodar: npm run test:rules
  */
 
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
@@ -353,6 +354,12 @@ describe('instâncias de tarefa', () => {
     );
   });
 
+  test('responsável não conclui sem foto, mas envia fotos antes de concluir', async () => {
+    const ref = doc(como('morador'), 'instancias_tarefa', 'inst-morador');
+    await assertFails(updateDoc(ref, { status: 'concluida', concluidaEm: serverTimestamp(), fotos: [] }));
+    await assertSucceeds(updateDoc(ref, { fotos: ['a'] }));
+  });
+
   test('não conclui a tarefa de outro', async () => {
     await assertFails(updateDoc(doc(como('morador'), 'instancias_tarefa', 'inst-admin'), { status: 'concluida' }));
   });
@@ -400,6 +407,22 @@ describe('trocas', () => {
     );
     await assertFails(
       addDoc(collection(db, 'trocas'), { moradiaId: MORADIA, proponenteId: 'admin', destinatarioId: 'morador', status: 'pendente' }),
+    );
+  });
+
+  test('quem finaliza a tarefa cancela as propostas pendentes com ela (como o app)', async () => {
+    // O destinatário finaliza a tarefa pedida na troca e cancela a proposta
+    const db = como('morador');
+    const pedida = await getDocs(
+      query(collection(db, 'trocas'), where('moradiaId', '==', MORADIA), where('instanciaSolicitadaId', '==', 'inst-morador')),
+    );
+    assert.equal(pedida.size, 1);
+    const lote = writeBatch(db);
+    pedida.docs.forEach((d) => lote.update(d.ref, { status: 'cancelada', respondidaEm: serverTimestamp() }));
+    await assertSucceeds(lote.commit());
+    // O proponente também consegue achar as que ofereceu
+    await assertSucceeds(
+      getDocs(query(collection(como('admin'), 'trocas'), where('moradiaId', '==', MORADIA), where('instanciaOrigemId', '==', 'inst-admin'))),
     );
   });
 

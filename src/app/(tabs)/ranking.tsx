@@ -221,7 +221,7 @@ export default function RankingScreen() {
             onPress={() =>
               Alert.alert(
                 'Pontuação e Ranking',
-                'Sempre que você conclui uma tarefa, o peso dela é somado aos seus pontos acumulados. ' +
+                'Cada tarefa concluída nesta moradia vale o peso dela em pontos. ' +
                   'O pódio compara sua pontuação com a dos demais moradores.',
               )
             }
@@ -250,7 +250,7 @@ export default function RankingScreen() {
                     {nomeExibicao}
                   </Text>
                   <Text style={styles.heroStreak}>
-                    🔥 {meuStreak} {meuStreak === 1 ? 'ciclo consecutivo' : 'ciclos consecutivos'}
+                    🔥 {meuStreak} {meuStreak === 1 ? 'semana sem atraso' : 'semanas sem atraso'}
                   </Text>
                 </View>
 

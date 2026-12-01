@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
+  FOTOS_MINIMAS_PARA_FINALIZAR,
   buscarInstanciaPorId,
   concluirInstancia,
   salvarFotosInstancia,
@@ -35,6 +36,7 @@ import {
 import { buscarMoradiaPorId } from '../services/moradia';
 import { obterUrlVisualizacaoFoto, uploadFotoComprovacao } from '../services/r2Storage';
 import { buscarTarefaPorId } from '../services/tarefas';
+import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
 import { estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
 import { Tarefa } from '../types/tarefa';
@@ -199,42 +201,24 @@ export default function DetalhesDaTarefaScreen() {
   // Modal de visualização em tela cheia (ativo após tarefa concluída)
   const [fotoVisualizando, setFotoVisualizando] = useState<string | null>(null);
 
-  // Capturar foto da câmera ou escolher da galeria
-  const capturarFoto = async (indice: number, origem: 'camera' | 'galeria') => {
+  // Tirar a foto de comprovação. Só pela câmera, nunca da galeria: assim ninguém usa uma
+  // foto antiga para a tarefa desta semana. (A foto de perfil continua aceitando a galeria.)
+  const capturarFoto = async (indice: number) => {
     try {
-      let result: ImagePicker.ImagePickerResult;
-
-      if (origem === 'camera') {
-        const permissao = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permissao.granted) {
-          Alert.alert(
-            'Permissão necessária',
-            'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
-          );
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.8,
-        });
-      } else {
-        const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permissao.granted) {
-          Alert.alert(
-            'Permissão necessária',
-            'É necessário permitir o acesso à galeria para anexar fotos de comprovação.',
-          );
-          return;
-        }
-        result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.8,
-        });
+      const permissao = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permissao.granted) {
+        Alert.alert(
+          'Permissão necessária',
+          'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
+        );
+        return;
       }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+      });
 
       if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
@@ -316,25 +300,16 @@ export default function DetalhesDaTarefaScreen() {
       return;
     }
 
+    // Espaço vazio: abre a câmera direto. Com foto: confirma antes de tirar outra no lugar
     const temFoto = Boolean(instancia?.fotos?.[indice]);
-    Alert.alert(
-      temFoto ? `Substituir Foto ${indice + 1}` : `Adicionar Foto ${indice + 1}`,
-      'Escolha como deseja obter a foto:',
-      [
-        {
-          text: 'Tirar Foto',
-          onPress: () => capturarFoto(indice, 'camera'),
-        },
-        {
-          text: 'Escolher da Galeria',
-          onPress: () => capturarFoto(indice, 'galeria'),
-        },
-        {
-          text: 'Cancelar',
-          style: 'cancel',
-        },
-      ],
-    );
+    if (!temFoto) {
+      capturarFoto(indice);
+      return;
+    }
+    Alert.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Tirar nova foto', onPress: () => capturarFoto(indice) },
+    ]);
   };
 
   // Finalizar tarefa (botão sempre acessível para o usuário responsável)
@@ -343,6 +318,11 @@ export default function DetalhesDaTarefaScreen() {
 
     if (instancia.status === 'concluida') {
       Alert.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
+      return;
+    }
+
+    if (fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) {
+      Alert.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
       return;
     }
 
@@ -359,6 +339,10 @@ export default function DetalhesDaTarefaScreen() {
               const fotosAtuaisFinal = instancia.fotos || [];
               // Se não gravar (sem internet, tarefa apagada...), cai no catch e não diz que deu certo
               await concluirInstancia(instancia.id, fotosAtuaisFinal);
+              // A tarefa não pode mais ser trocada: cancela as propostas pendentes com ela
+              cancelarTrocasPendentesDaInstancia(instancia.moradiaId, instancia.id).catch((erro) =>
+                console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
+              );
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
               Alert.alert('Sucesso!', 'Tarefa finalizada com sucesso.', [
                 {
@@ -556,18 +540,27 @@ export default function DetalhesDaTarefaScreen() {
         {/* Botão Finalizar Tarefa: SÓ APARECE SE O USUÁRIO LOGADO FOR O MESMO ASSOCIADO À TASK
             E A TAREFA AINDA NÃO FOI CONCLUÍDA */}
         {ehUsuarioAssociado && statusAtual !== 'concluida' && (
-          <TouchableOpacity
-            style={[styles.botaoEnviar, enviando && styles.botaoEnviarDesabilitado]}
-            activeOpacity={0.85}
-            onPress={handleFinalizarTarefa}
-            disabled={enviando}
-          >
-            {enviando ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.botaoEnviarTexto}>Finalizar Tarefa</Text>
+          <>
+            {fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR && (
+              <Text style={styles.avisoFoto}>Envie pelo menos uma foto para finalizar.</Text>
             )}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.botaoEnviar,
+                (enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) && styles.botaoEnviarDesabilitado,
+              ]}
+              activeOpacity={0.85}
+              onPress={handleFinalizarTarefa}
+              disabled={enviando}
+              accessibilityState={{ disabled: enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR }}
+            >
+              {enviando ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.botaoEnviarTexto}>Finalizar Tarefa</Text>
+              )}
+            </TouchableOpacity>
+          </>
         )}
       </ScrollView>
 
@@ -914,7 +907,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   botaoEnviarDesabilitado: {
-    opacity: 0.7,
+    opacity: 0.5,
+  },
+  avisoFoto: {
+    marginBottom: 10,
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
   },
   botaoEnviarTexto: {
     fontFamily: 'Manrope-Bold',
