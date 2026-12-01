@@ -123,6 +123,13 @@ function StatusTagEnviada({ status }: { status: StatusTroca }) {
       </View>
     );
   }
+  if (status === 'cancelada') {
+    return (
+      <View style={[styles.statusTag, styles.statusTagCancelada]}>
+        <Text style={[styles.statusTagText, styles.statusTagTextCancelada]}>Cancelada</Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.statusTag, styles.statusTagPendente]}>
       <Text style={[styles.statusTagText, styles.statusTagTextPendente]}>Pendente</Text>
@@ -621,6 +628,9 @@ const styles = StyleSheet.create({
   statusTagRecusada: {
     backgroundColor: colors.coralBg,
   },
+  statusTagCancelada: {
+    backgroundColor: '#E8EDF5',
+  },
   statusTagText: {
     fontFamily: 'Manrope-Bold',
     fontSize: 12,
@@ -633,6 +643,9 @@ const styles = StyleSheet.create({
   },
   statusTagTextRecusada: {
     color: colors.coralFg,
+  },
+  statusTagTextCancelada: {
+    color: colors.textMuted,
   },
   sentDivider: {
     height: 1,

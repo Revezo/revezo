@@ -5,7 +5,8 @@
  * dos moradores envolvidos em todas as etapas.
  */
 
-export type StatusTroca = 'pendente' | 'aceita' | 'recusada';
+/** 'cancelada': uma das tarefas foi finalizada antes de alguém responder. */
+export type StatusTroca = 'pendente' | 'aceita' | 'recusada' | 'cancelada';
 
 export interface PropostaTroca {
   id: string;

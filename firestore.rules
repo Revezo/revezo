@@ -202,9 +202,10 @@ service cloud.firestore {
       allow update: if ehAdminDaMoradia(resource.data.moradiaId) ||
         (ehMembroDaMoradia(resource.data.moradiaId) &&
          (
-           // O responsável conclui a própria tarefa e envia fotos
+           // O responsável conclui a própria tarefa e envia fotos; concluir exige ao menos uma foto
            (request.auth.uid == resource.data.usuarioId &&
-            camposAlterados().hasOnly(['status', 'concluidaEm', 'fotos'])) ||
+            camposAlterados().hasOnly(['status', 'concluidaEm', 'fotos']) &&
+            (request.resource.data.status != 'concluida' || request.resource.data.fotos.size() > 0)) ||
            // Aceite de troca: troca o responsável, sempre apontando a troca que autoriza
            (camposAlterados().hasOnly(['usuarioId', 'usuarioNome', 'ultimaTrocaId']) &&
             request.resource.data.ultimaTrocaId is string &&
