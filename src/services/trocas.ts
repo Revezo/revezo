@@ -51,11 +51,13 @@ function docParaTroca(id: string, dados: any): PropostaTroca {
     tarefaOrigemPeso: Number(dados.tarefaOrigemPeso ?? 1),
     tarefaOrigemDescricao: dados.tarefaOrigemDescricao ?? undefined,
     tarefaOrigemPrazo: parseDataOpcional(dados.tarefaOrigemPrazo),
+    tarefaOrigemData: parseDataOpcional(dados.tarefaOrigemData),
     instanciaSolicitadaId: dados.instanciaSolicitadaId,
     tarefaSolicitadaNome: dados.tarefaSolicitadaNome ?? 'Tarefa',
     tarefaSolicitadaPeso: Number(dados.tarefaSolicitadaPeso ?? 1),
     tarefaSolicitadaDescricao: dados.tarefaSolicitadaDescricao ?? undefined,
     tarefaSolicitadaPrazo: parseDataOpcional(dados.tarefaSolicitadaPrazo),
+    tarefaSolicitadaData: parseDataOpcional(dados.tarefaSolicitadaData),
     status: (dados.status ?? 'pendente') as StatusTroca,
     motivoRecusa: dados.motivoRecusa ?? undefined,
     cicloFim: parseDataOpcional(dados.cicloFim),
@@ -82,7 +84,10 @@ export async function buscarTarefasElegiveisParaTroca(
   const { ciclo, instancias: todas } = await buscarSemanaAtualComInstancias(moradiaId);
   if (!ciclo) return null;
 
-  const pendentes = todas.filter((i) => i.status === 'pendente');
+  // Na ordem dos dias em que devem ser feitas, para o morador achar a ocorrência certa
+  const pendentes = todas
+    .filter((i) => i.status === 'pendente')
+    .sort((a, b) => (a.dataPrevista?.getTime() ?? 0) - (b.dataPrevista?.getTime() ?? 0));
 
   return {
     cicloId: ciclo.id,
@@ -302,12 +307,16 @@ export async function criarPropostaTroca(params: {
     tarefaOrigemPrazo: instanciaOrigem.prazoFim
       ? Timestamp.fromDate(instanciaOrigem.prazoFim)
       : null,
+    tarefaOrigemData: instanciaOrigem.dataPrevista ? Timestamp.fromDate(instanciaOrigem.dataPrevista) : null,
     instanciaSolicitadaId: instanciaSolicitada.id,
     tarefaSolicitadaNome: instanciaSolicitada.tarefaNome,
     tarefaSolicitadaPeso: instanciaSolicitada.tarefaPeso,
     tarefaSolicitadaDescricao: instanciaSolicitada.descricao ?? null,
     tarefaSolicitadaPrazo: instanciaSolicitada.prazoFim
       ? Timestamp.fromDate(instanciaSolicitada.prazoFim)
+      : null,
+    tarefaSolicitadaData: instanciaSolicitada.dataPrevista
+      ? Timestamp.fromDate(instanciaSolicitada.dataPrevista)
       : null,
     status: 'pendente' as StatusTroca,
     cicloFim: cicloFim ? Timestamp.fromDate(cicloFim) : null,

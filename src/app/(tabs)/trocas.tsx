@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BolinhasPeso,
   TopbarTrocas,
-  formatarPrazoTroca,
+  formatarDiaDaTarefa,
   formatarTempoRestanteCiclo,
 } from '@/components/trocas/TrocasUI';
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
@@ -35,7 +35,7 @@ import { PropostaTroca, StatusTroca } from '@/types/troca';
 // ---------------------------------------------------------------------------
 
 function CardPropostaRecebida({ proposta }: { proposta: PropostaTroca }) {
-  const prazoTexto = formatarPrazoTroca(proposta.tarefaSolicitadaPrazo);
+  const diaPedida = formatarDiaDaTarefa(proposta.tarefaSolicitadaData);
   const tempoRestante = formatarTempoRestanteCiclo(proposta.cicloFim);
 
   return (
@@ -54,6 +54,9 @@ function CardPropostaRecebida({ proposta }: { proposta: PropostaTroca }) {
 
       <Text style={styles.fieldEyebrow}>Querem te entregar:</Text>
       <Text style={styles.offeredTitle}>{proposta.tarefaOrigemNome}</Text>
+      <Text style={styles.offeredDia}>
+        {formatarDiaDaTarefa(proposta.tarefaOrigemData)} • Peso {proposta.tarefaOrigemPeso}
+      </Text>
       {Boolean(proposta.tarefaOrigemDescricao) && (
         <Text style={styles.offeredDesc} numberOfLines={2}>
           {proposta.tarefaOrigemDescricao}
@@ -74,7 +77,7 @@ function CardPropostaRecebida({ proposta }: { proposta: PropostaTroca }) {
         <BolinhasPeso peso={proposta.tarefaSolicitadaPeso} />
       </View>
       <Text style={styles.requestedSub}>
-        {prazoTexto} • Peso {proposta.tarefaSolicitadaPeso}
+        {diaPedida} • Peso {proposta.tarefaSolicitadaPeso}
       </Text>
 
       <View style={styles.actionsRow}>
@@ -155,6 +158,7 @@ function CardPropostaEnviada({ proposta }: { proposta: PropostaTroca }) {
         <Text style={styles.sentTaskDark} numberOfLines={2}>
           {proposta.tarefaOrigemNome}
         </Text>
+        <Text style={styles.sentDia}>{formatarDiaDaTarefa(proposta.tarefaOrigemData)}</Text>
       </View>
 
       <View style={styles.sentDetailRow}>
@@ -163,6 +167,7 @@ function CardPropostaEnviada({ proposta }: { proposta: PropostaTroca }) {
         <Text style={styles.sentTaskBlue} numberOfLines={2}>
           {proposta.tarefaSolicitadaNome}
         </Text>
+        <Text style={styles.sentDia}>{formatarDiaDaTarefa(proposta.tarefaSolicitadaData)}</Text>
       </View>
 
       <View style={styles.sentWeightRow}>
@@ -515,6 +520,12 @@ const styles = StyleSheet.create({
     color: colors.textDark,
     marginBottom: 4,
   },
+  offeredDia: {
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 13,
+    color: '#7B8BA3',
+    marginBottom: 4,
+  },
   offeredDesc: {
     fontFamily: 'Manrope-Regular',
     fontSize: 13.5,
@@ -679,6 +690,11 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     color: colors.primary,
     flexShrink: 1,
+  },
+  sentDia: {
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 12.5,
+    color: '#7B8BA3',
   },
   sentWeightRow: {
     flexDirection: 'row',

@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Ciclo, InstanciaTarefa } from '@/types/ciclo';
+import { DIAS_SEMANA } from '@/types/tarefa';
 import { PropostaTroca } from '@/types/troca';
 
 export type TipoNotificacao =
@@ -29,6 +30,13 @@ export interface Notificacao {
   data: Date;
   /** Nas de troca e de resposta: a proposta a que ela se refere. */
   trocaId?: string;
+}
+
+/** "Louça (ter. 02/12)": o dia diferencia ocorrências da mesma tarefa. */
+function tarefaComDia(nome: string, dia: Date | null): string {
+  if (!dia) return `"${nome}"`;
+  const data = `${String(dia.getDate()).padStart(2, '0')}/${String(dia.getMonth() + 1).padStart(2, '0')}`;
+  return `"${nome}" (${DIAS_SEMANA[dia.getDay()].toLowerCase()}. ${data})`;
 }
 
 /** "Louça", "Louça e Banheiro", "Louça, Banheiro e mais 2". */
@@ -54,14 +62,18 @@ export function montarNotificacoes(
     id: `troca:${troca.id}`,
     tipo: 'troca',
     titulo: 'Pedido de troca',
-    texto: `Alguém quer trocar "${troca.tarefaOrigemNome}" pela sua tarefa "${troca.tarefaSolicitadaNome}".`,
+    texto:
+      `Alguém quer trocar ${tarefaComDia(troca.tarefaOrigemNome, troca.tarefaOrigemData)} ` +
+      `pela sua tarefa ${tarefaComDia(troca.tarefaSolicitadaNome, troca.tarefaSolicitadaData)}.`,
     data: troca.criadaEm,
     trocaId: troca.id,
   }));
 
   trocasRespondidas.forEach((troca) => {
     if (!troca.respondidaEm) return;
-    const proposta = `Sua proposta de trocar "${troca.tarefaOrigemNome}" por "${troca.tarefaSolicitadaNome}"`;
+    const oferecida = tarefaComDia(troca.tarefaOrigemNome, troca.tarefaOrigemData);
+    const pedida = tarefaComDia(troca.tarefaSolicitadaNome, troca.tarefaSolicitadaData);
+    const proposta = `Sua proposta de trocar ${oferecida} por ${pedida}`;
     const base = { id: `resposta:${troca.id}`, data: troca.respondidaEm, trocaId: troca.id };
 
     if (troca.status === 'aceita') {
@@ -69,7 +81,7 @@ export function montarNotificacoes(
         ...base,
         tipo: 'respostaAceita',
         titulo: 'Troca aceita',
-        texto: `${proposta} foi aceita. Agora "${troca.tarefaSolicitadaNome}" é sua.`,
+        texto: `${proposta} foi aceita. Agora ${pedida} é sua.`,
       });
     } else if (troca.status === 'recusada') {
       lista.push({
