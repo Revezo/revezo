@@ -27,6 +27,8 @@ export interface PerfilUsuario {
   /** Nome completo informado no cadastro (independe da moradia). */
   nomeCadastro: string;
   apelido?: string;
+  /** Chave da foto de perfil no R2 (ou URL), quando o usuário tem foto. */
+  fotoUrl?: string;
   moradiaId: string;
   moradiaNome: string;
   papel: Papel;
@@ -83,6 +85,7 @@ export async function carregarPerfil(
     nome: nomeFinal,
     nomeCadastro: nomeCadastrado || '',
     apelido: apelidoMoradia || undefined,
+    fotoUrl: typeof dados.fotoUrl === 'string' && dados.fotoUrl ? dados.fotoUrl : undefined,
     moradiaId,
     moradiaNome: moradiaSnap.exists() ? moradiaSnap.data().nome ?? 'Moradia' : 'Moradia',
     papel,

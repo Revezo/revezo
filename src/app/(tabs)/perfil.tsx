@@ -6,8 +6,11 @@ import React, { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
+import { FolhaFotoPerfil } from '@/components/perfil/FolhaFotoPerfil';
+import { useTrocarFotoPerfil } from '@/components/perfil/useTrocarFotoPerfil';
 import { AppIcon } from '@/components/ui/Icons';
-import { avisarEmBreve, Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
+import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
@@ -20,6 +23,7 @@ const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
 export default function PerfilScreen() {
   const insets = useSafeAreaInsets();
   const { usuario, perfil, carregando } = useSessao();
+  const { trocarFoto, enviando, fotoUrl, folha } = useTrocarFotoPerfil();
 
   // Ainda local: a persistência da gamificação na moradia virá numa próxima etapa
   const [gamificacao, setGamificacao] = useState(true);
@@ -83,18 +87,12 @@ export default function PerfilScreen() {
         {/* Cabeçalho: avatar, nome, papel e moradia */}
         <View style={styles.profileHead}>
           <View style={styles.avatarWrap}>
-            <LinearGradient
-              colors={['#8FD0FF', colors.primary]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.avatarBig}
-            >
-              <Text style={styles.avatarBigText}>{inicial}</Text>
-            </LinearGradient>
+            <AvatarPerfilGrande inicial={inicial} fotoUrl={fotoUrl} tamanho={92} fontSize={36} enviando={enviando} />
             <TouchableOpacity
               style={styles.avatarEdit}
               activeOpacity={0.8}
-              onPress={() => avisarEmBreve('Trocar foto')}
+              onPress={trocarFoto}
+              disabled={enviando}
               accessibilityLabel="Trocar foto"
             >
               <AppIcon name="pencil" size={14} color="#FFFFFF" strokeWidth={2.4} />
@@ -213,6 +211,8 @@ export default function PerfilScreen() {
 
         <Text style={styles.version}>Revezo v{VERSAO_APP}</Text>
       </ScrollView>
+
+      <FolhaFotoPerfil {...folha} />
     </View>
   );
 }
@@ -241,25 +241,6 @@ const styles = StyleSheet.create({
   avatarWrap: {
     width: 92,
     height: 92,
-  },
-  avatarBig: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    borderWidth: 4,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 8,
-  },
-  avatarBigText: {
-    fontFamily: 'Sora-ExtraBold',
-    fontSize: 36,
-    color: '#FFFFFF',
   },
   avatarEdit: {
     position: 'absolute',

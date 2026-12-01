@@ -29,6 +29,7 @@ export type IconName =
   | 'tasks'
   | 'crown'
   | 'camera'
+  | 'image'
   | 'arrowLeft'
   | 'key'
   | 'globe'
@@ -611,6 +612,20 @@ export function AppIcon({
             strokeLinejoin="round"
           />
           <Circle cx="12" cy="13.5" r="3.5" stroke={color} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+    case 'image':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x="3" y="4" width="18" height="16" rx="3" stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx="9" cy="9.5" r="1.8" stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="m21 16-5-5-9 9"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </Svg>
       );
     case 'arrowLeft':

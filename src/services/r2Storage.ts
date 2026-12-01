@@ -36,9 +36,19 @@ function getSigningKey(secretKey: string, dateStamp: string, region: string, ser
  */
 export function gerarUrlPresignadaPut(
   key: string,
-  contentType: string = 'image/jpeg',
+  _contentType: string = 'image/jpeg',
   expiraSegundos: number = 3600,
 ): string {
+  return assinarUrl('PUT', key, expiraSegundos);
+}
+
+/** Gera uma URL pré-assinada para apagar (DELETE) um objeto do bucket R2. */
+export function gerarUrlPresignadaDelete(key: string, expiraSegundos: number = 300): string {
+  return assinarUrl('DELETE', key, expiraSegundos);
+}
+
+/** Assina com AWS SigV4 (só o header host) uma URL para o método e a chave informados. */
+function assinarUrl(metodo: 'PUT' | 'DELETE', key: string, expiraSegundos: number): string {
   const urlObj = new URL(R2_CONFIG.endpoint);
   const host = urlObj.host;
   const now = new Date();
@@ -65,7 +75,7 @@ export function gerarUrlPresignadaPut(
   const payloadHash = 'UNSIGNED-PAYLOAD';
 
   const canonicalRequest =
-    `PUT\n${canonicalUri}\n${canonicalQuerystring}\n` +
+    `${metodo}\n${canonicalUri}\n${canonicalQuerystring}\n` +
     `${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
   const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${sha256Hex(canonicalRequest)}`;
 
@@ -191,6 +201,39 @@ export async function uploadFotoComprovacao(
   const idIdentificador = params.instanciaId || params.tarefaId || 'geral';
   const timestamp = Date.now();
   const key = `tarefas/${idIdentificador}/foto_${params.indice}_${timestamp}.jpg`;
+  return enviarImagemParaR2(localUri, key);
+}
+
+/**
+ * Envia a foto de perfil do usuário para o R2 e devolve a chave salva.
+ * Cada envio usa uma chave nova, para que nenhum cache mostre a foto antiga.
+ */
+export async function uploadFotoPerfil(
+  uid: string,
+  localUri: string,
+): Promise<{ key: string; url: string }> {
+  const key = `perfis/${uid}/foto_${Date.now()}.jpg`;
+  return enviarImagemParaR2(localUri, key);
+}
+
+/**
+ * Apaga um objeto do R2. Aceita só chaves internas (não URLs); o R2 responde 204
+ * também quando o objeto já não existe.
+ */
+export async function apagarObjetoR2(key: string): Promise<void> {
+  if (!key || key.startsWith('http://') || key.startsWith('https://')) return;
+  const resposta = await fetch(gerarUrlPresignadaDelete(key), { method: 'DELETE' });
+  if (!resposta.ok && resposta.status !== 404) {
+    throw new Error(`Falha ao apagar do Cloudflare R2: status ${resposta.status}.`);
+  }
+  cacheUrlsAssinadas.delete(key);
+}
+
+/** Sobe uma imagem JPEG local para a chave informada e já deixa a URL de leitura no cache. */
+async function enviarImagemParaR2(
+  localUri: string,
+  key: string,
+): Promise<{ key: string; url: string }> {
   const contentType = 'image/jpeg';
 
   // 1. Gera URL pré-assinada de PUT
