@@ -29,7 +29,7 @@ import {
   observarInstanciasDoCiclo,
   ultimoDiaDoCiclo,
 } from '@/services/ciclos';
-import { estaAtrasada } from '@/services/painel';
+import { estaAtrasada, venceNoDiaPrevisto } from '@/services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
 import { DIAS_SEMANA } from '@/types/tarefa';
 
@@ -41,13 +41,13 @@ function diaMes(d: Date): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Ex.: "Qua. 03/12 · até 05/12". */
+/** Ex.: "Qua. 03/12" (vence no próprio dia) ou "Qua. 03/12 · até 05/12" (com dias a mais). */
 function formatarHorarioExecucao(instancia: InstanciaTarefa): string {
   const partes: string[] = [];
   if (instancia.dataPrevista) {
     partes.push(`${DIAS_SEMANA[instancia.dataPrevista.getDay()]}. ${diaMes(instancia.dataPrevista)}`);
   }
-  if (instancia.prazoFim) partes.push(`até ${diaMes(instancia.prazoFim)}`);
+  if (instancia.prazoFim && !venceNoDiaPrevisto(instancia)) partes.push(`até ${diaMes(instancia.prazoFim)}`);
   return partes.join(' · ') || 'Nesta semana';
 }
 

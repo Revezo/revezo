@@ -42,7 +42,18 @@ export function concluidaNoPrazo(instancia: InstanciaTarefa): boolean {
   return instancia.concluidaEm <= instancia.prazoFim;
 }
 
-/** Ainda pendente com o prazo vencido. */
+/** O prazo é o próprio dia da tarefa (sem dias a mais)? */
+export function venceNoDiaPrevisto(instancia: InstanciaTarefa): boolean {
+  const { prazoFim, dataPrevista } = instancia;
+  if (!prazoFim || !dataPrevista) return false;
+  return (
+    prazoFim.getFullYear() === dataPrevista.getFullYear() &&
+    prazoFim.getMonth() === dataPrevista.getMonth() &&
+    prazoFim.getDate() === dataPrevista.getDate()
+  );
+}
+
+/** Ainda pendente com o prazo vencido (passou do dia dela, ou dos dias a mais do prazo). */
 export function estaAtrasada(instancia: InstanciaTarefa, agora: Date = new Date()): boolean {
   if (instancia.status === 'concluida') return false;
   if (instancia.status === 'atrasada') return true;

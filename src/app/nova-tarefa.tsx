@@ -335,7 +335,9 @@ export default function NovaTarefaScreen() {
             <View style={styles.linhaSwitch}>
               <View style={styles.linhaSwitchTexto}>
                 <Text style={styles.rotulo}>Prazo de conclusão</Text>
-                <Text style={styles.ajuda}>Opcional. Dias para concluir depois do sorteio.</Text>
+                <Text style={styles.ajuda}>
+                  Opcional. Sem prazo, a tarefa vence no fim do dia dela; aqui dá para dar dias a mais.
+                </Text>
               </View>
               <Switch value={usarPrazo} onValueChange={setUsarPrazo} />
             </View>
@@ -380,8 +382,8 @@ export default function NovaTarefaScreen() {
             </Text>
             <Text style={styles.resumoLinha}>
               {dados.prazoConclusaoDias === null
-                ? 'Sem prazo de conclusão'
-                : `Prazo de ${dados.prazoConclusaoDias} dia(s)`}
+                ? 'Vence no fim do dia da tarefa'
+                : `Vence ${dados.prazoConclusaoDias} dia(s) depois do dia da tarefa`}
             </Text>
             <Text style={styles.resumoLinha}>
               {dados.janelaAntecedenciaHoras === null

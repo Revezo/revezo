@@ -23,7 +23,7 @@ import { PainelNotificacoes } from '@/components/home/PainelNotificacoes';
 import { usePainelSemana } from '@/components/home/usePainelSemana';
 import { ehAdministrador } from '@/services/moradia';
 import { montarNotificacoes, useNotificacoesVistas } from '@/services/notificacoes';
-import { DIAS_DOS_PONTOS, estaAtrasada, saudacao } from '@/services/painel';
+import { DIAS_DOS_PONTOS, estaAtrasada, saudacao, venceNoDiaPrevisto } from '@/services/painel';
 import { InstanciaTarefa } from '@/types/ciclo';
 import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
 
@@ -369,8 +369,11 @@ export default function HomeScreen() {
 
                       <View style={styles.taskBody}>
                         <Text style={styles.taskTitle}>{tarefa.tarefaNome}</Text>
+                        {/* O dia já está no grupo: só diz até quando dá para fazer */}
                         {tarefa.prazoFim && (
-                          <Text style={styles.taskWhen}>Até {diaMes(tarefa.prazoFim)}</Text>
+                          <Text style={styles.taskWhen}>
+                            {venceNoDiaPrevisto(tarefa) ? 'Até o fim do dia' : `Até ${diaMes(tarefa.prazoFim)}`}
+                          </Text>
                         )}
 
                         {/* Indicador de peso com bolinhas */}
