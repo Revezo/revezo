@@ -38,7 +38,7 @@ function abaDaTelaEmpilhada(pathname: string): BottomNavTab | null | undefined {
 }
 
 export function NavBarGlobal() {
-  const { perfil } = useSessao();
+  const { usuario, perfil } = useSessao();
   const pathname = usePathname();
   const segments = useSegments();
   const [ultimaAba, setUltimaAba] = useState<BottomNavTab>('home');
@@ -50,11 +50,13 @@ export function NavBarGlobal() {
   // Lembra a última aba visitada (ajuste de estado durante o render, sem efeito)
   if (abaDaRota && abaDaRota !== ultimaAba) setUltimaAba(abaDaRota);
 
-  const visivel = !!perfil && (estaNasAbas || abaEmpilhada !== undefined);
+  // Também aparece para quem ainda não tem moradia: as abas mostram como começar
+  const visivel = !!usuario && (estaNasAbas || abaEmpilhada !== undefined);
   if (!visivel) return null;
 
   const abaAtiva = abaDaRota ?? abaEmpilhada ?? ultimaAba;
-  const inicialUsuario = (perfil.apelido || perfil.nome || 'M').trim().charAt(0).toUpperCase();
+  const nome = perfil?.apelido || perfil?.nome || usuario.displayName || usuario.email || 'M';
+  const inicialUsuario = nome.trim().charAt(0).toUpperCase();
 
   const trocarAba = (tab: BottomNavTab) => {
     const rota = ROTA_DA_ABA[tab];

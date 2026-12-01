@@ -4,6 +4,7 @@
  * Visual fiel ao design do Revezo.
  */
 
+import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -177,7 +178,7 @@ function TarefaCardItem({
 export default function CiclosScreen() {
   const insets = useSafeAreaInsets();
 
-  const { usuario, perfil } = useSessao();
+  const { usuario, perfil, carregando: carregandoSessao } = useSessao();
   const [recarregando, setRecarregando] = useState(false);
 
   const [instancias, setInstancias] = useState<InstanciaTarefa[]>([]);
@@ -216,7 +217,18 @@ export default function CiclosScreen() {
 
   const resumo = useMemo(() => calcularResumoCiclo(instancias), [instancias]);
 
+  if (carregandoSessao) return <View style={styles.container} />;
   if (!usuario) return <Redirect href="/login" />;
+  if (!perfil) {
+    return (
+      <AbaSemMoradia
+        titulo="Ciclos"
+        icone="calendar"
+        mensagem="Entre em uma moradia para ver o ciclo"
+        descricao="Aqui ficam as tarefas da semana de todos os moradores e o andamento de cada uma."
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>

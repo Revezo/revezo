@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -174,7 +175,16 @@ export default function RankingScreen() {
 
   if (carregandoSessao) return <View style={styles.container} />;
   if (!usuario) return <Redirect href="/login" />;
-  if (!perfil) return <Redirect href="/" />;
+  if (!perfil) {
+    return (
+      <AbaSemMoradia
+        titulo="Ranking"
+        icone="medal"
+        mensagem="Entre em uma moradia para ver o ranking"
+        descricao="Aqui aparece a pontuação de cada morador pelas tarefas concluídas."
+      />
+    );
+  }
 
   const usuarioAtual = dados?.usuarioAtual;
   const moradores = dados?.moradores ?? [];

@@ -7,6 +7,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
+import { primeiroNomeDaConta } from '@/components/semMoradia/nomeDaConta';
 import { FolhaFotoPerfil } from '@/components/perfil/FolhaFotoPerfil';
 import { useTrocarFotoPerfil } from '@/components/perfil/useTrocarFotoPerfil';
 import { AppIcon } from '@/components/ui/Icons';
@@ -62,15 +63,18 @@ export default function PerfilScreen() {
   if (carregando) return <View style={styles.container} />;
   // Ao sair da conta, volta para a tela de boas-vindas (criar conta / entrar)
   if (!usuario) return <Redirect href="/boas-vindas" />;
-  if (!perfil) return <Redirect href="/" />;
 
-  const nomeExibicao = (perfil.apelido || perfil.nome || 'Morador').trim();
+  // Sem moradia o Perfil aparece também, só sem o que depende dela (e com o "Sair")
+  const nomeExibicao = perfil
+    ? (perfil.apelido || perfil.nome || 'Morador').trim()
+    : usuario.displayName?.trim() || primeiroNomeDaConta(usuario);
   const inicial = nomeExibicao.charAt(0).toUpperCase();
 
   const abrirMeuPerfil = () => router.push('/meu-perfil');
 
   // O dia vale para a moradia toda; a semana em andamento continua até o fim
   const escolherInicioSemana = () => {
+    if (!perfil) return;
     Alert.alert(
       'Início da semana',
       'O sorteio semanal acontece neste dia, às 8h. A troca vale a partir da próxima semana.',
@@ -117,62 +121,84 @@ export default function PerfilScreen() {
         <View style={styles.profileHead}>
           <View style={styles.avatarWrap}>
             <AvatarPerfilGrande inicial={inicial} fotoUrl={fotoUrl} tamanho={92} fontSize={36} enviando={enviando} />
-            <TouchableOpacity
-              style={styles.avatarEdit}
-              activeOpacity={0.8}
-              onPress={trocarFoto}
-              disabled={enviando}
-              accessibilityLabel="Trocar foto"
-            >
-              <AppIcon name="pencil" size={14} color="#FFFFFF" strokeWidth={2.4} />
-            </TouchableOpacity>
+            {perfil && (
+              <TouchableOpacity
+                style={styles.avatarEdit}
+                activeOpacity={0.8}
+                onPress={trocarFoto}
+                disabled={enviando}
+                accessibilityLabel="Trocar foto"
+              >
+                <AppIcon name="pencil" size={14} color="#FFFFFF" strokeWidth={2.4} />
+              </TouchableOpacity>
+            )}
           </View>
 
           <Text style={styles.nome} numberOfLines={2}>
             {nomeExibicao}
           </Text>
 
-          <View style={styles.chips}>
-            <View style={styles.chip}>
-              <Text style={[styles.chipText, styles.chipTextForte]}>{admin ? 'Admin' : 'Morador'}</Text>
-            </View>
-            <View style={[styles.chip, styles.chipMoradia]}>
-              <Text style={styles.chipText} numberOfLines={1}>
-                {perfil.moradiaNome}
-              </Text>
-            </View>
-          </View>
+          {perfil ? (
+            <>
+              <View style={styles.chips}>
+                <View style={styles.chip}>
+                  <Text style={[styles.chipText, styles.chipTextForte]}>{admin ? 'Admin' : 'Morador'}</Text>
+                </View>
+                <View style={[styles.chip, styles.chipMoradia]}>
+                  <Text style={styles.chipText} numberOfLines={1}>
+                    {perfil.moradiaNome}
+                  </Text>
+                </View>
+              </View>
 
-          <TouchableOpacity style={styles.btnWhite} activeOpacity={0.85} onPress={abrirMeuPerfil}>
-            <AppIcon name="pencil" size={16} color={colors.primary} strokeWidth={2.4} />
-            <Text style={styles.btnWhiteText}>Editar perfil</Text>
-          </TouchableOpacity>
+              <TouchableOpacity style={styles.btnWhite} activeOpacity={0.85} onPress={abrirMeuPerfil}>
+                <AppIcon name="pencil" size={16} color={colors.primary} strokeWidth={2.4} />
+                <Text style={styles.btnWhiteText}>Editar perfil</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <View style={styles.chips}>
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>Sem moradia</Text>
+              </View>
+            </View>
+          )}
         </View>
 
         {/* Conta */}
         <RotuloGrupo primeiro>CONTA</RotuloGrupo>
         <Grupo>
-          <Linha primeira icone="user" tom="blue" titulo="Meu perfil" onPress={abrirMeuPerfil} />
-          <Linha icone="sliders" tom="violet" titulo="Configurações" onPress={() => router.push('/configuracoes')} />
+          {perfil && <Linha primeira icone="user" tom="blue" titulo="Meu perfil" onPress={abrirMeuPerfil} />}
+          <Linha
+            primeira={!perfil}
+            icone="sliders"
+            tom="violet"
+            titulo="Configurações"
+            onPress={() => router.push('/configuracoes')}
+          />
           <Linha icone="bell" tom="amber" titulo="Notificações" onPress={() => router.push('/notificacoes')} />
           <Linha icone="info" tom="green" titulo="Sobre o app" onPress={() => router.push('/sobre-app')} />
         </Grupo>
 
         {/* Moradia */}
-        <RotuloGrupo>MORADIA</RotuloGrupo>
-        <Grupo>
-          <Linha
-            primeira
-            icone="home"
-            tom="green"
-            titulo="Dados da moradia"
-            subtitulo="Nome e endereço"
-            onPress={() => router.push('/dados-moradia')}
-          />
-        </Grupo>
+        {perfil && (
+          <>
+            <RotuloGrupo>MORADIA</RotuloGrupo>
+            <Grupo>
+              <Linha
+                primeira
+                icone="home"
+                tom="green"
+                titulo="Dados da moradia"
+                subtitulo="Nome e endereço"
+                onPress={() => router.push('/dados-moradia')}
+              />
+            </Grupo>
+          </>
+        )}
 
         {/* Administração (somente admin) */}
-        {admin && (
+        {perfil && admin && (
           <>
             <RotuloGrupo>ADMINISTRAÇÃO DA MORADIA</RotuloGrupo>
             <Grupo>
