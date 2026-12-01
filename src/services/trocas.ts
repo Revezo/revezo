@@ -93,13 +93,13 @@ export async function buscarTarefasElegiveisParaTroca(
 }
 
 /**
- * Acompanha em tempo real quantas propostas de troca pendentes o usuário recebeu.
- * Devolve a função que para de acompanhar.
+ * Acompanha em tempo real as propostas de troca pendentes que o usuário recebeu,
+ * da mais nova para a mais antiga. Devolve a função que para de acompanhar.
  */
 export function observarTrocasRecebidasPendentes(
   moradiaId: string,
   uidUsuario: string,
-  aoMudar: (quantidade: number) => void,
+  aoMudar: (propostas: PropostaTroca[]) => void,
 ): () => void {
   const q = query(
     collection(db, 'trocas'),
@@ -108,8 +108,47 @@ export function observarTrocasRecebidasPendentes(
   );
   return onSnapshot(
     q,
-    (snapshot) => aoMudar(snapshot.docs.filter((d) => d.data().status === 'pendente').length),
-    () => aoMudar(0),
+    (snapshot) =>
+      aoMudar(
+        snapshot.docs
+          .map((d) => docParaTroca(d.id, d.data()))
+          .filter((t) => t.status === 'pendente')
+          .sort((a, b) => b.criadaEm.getTime() - a.criadaEm.getTime()),
+      ),
+    () => aoMudar([]),
+  );
+}
+
+/** Por quantos dias a resposta de uma proposta enviada continua aparecendo nas notificações. */
+const DIAS_DAS_RESPOSTAS = 7;
+
+/**
+ * Acompanha em tempo real as propostas que o usuário enviou e que já tiveram resposta
+ * (aceita, recusada ou cancelada) nos últimos dias, da resposta mais nova para a mais antiga.
+ * Devolve a função que para de acompanhar.
+ */
+export function observarTrocasEnviadasRespondidas(
+  moradiaId: string,
+  uidUsuario: string,
+  aoMudar: (propostas: PropostaTroca[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'trocas'),
+    where('moradiaId', '==', moradiaId),
+    where('proponenteId', '==', uidUsuario),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const desde = Date.now() - DIAS_DAS_RESPOSTAS * 24 * 60 * 60 * 1000;
+      aoMudar(
+        snapshot.docs
+          .map((d) => docParaTroca(d.id, d.data()))
+          .filter((t) => t.status !== 'pendente' && t.respondidaEm && t.respondidaEm.getTime() >= desde)
+          .sort((a, b) => (b.respondidaEm?.getTime() ?? 0) - (a.respondidaEm?.getTime() ?? 0)),
+      );
+    },
+    () => aoMudar([]),
   );
 }
 

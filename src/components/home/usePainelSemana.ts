@@ -3,13 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { garantirSemanaAtual, listarCiclos, observarMinhasInstancias } from '@/services/ciclos';
 import { ciclosSemAtraso, pontosNoPeriodo } from '@/services/painel';
-import { observarTrocasRecebidasPendentes } from '@/services/trocas';
+import { observarTrocasEnviadasRespondidas, observarTrocasRecebidasPendentes } from '@/services/trocas';
 import { Ciclo, InstanciaTarefa } from '@/types/ciclo';
+import { PropostaTroca } from '@/types/troca';
 
 /** O relógio do painel anda de minuto em minuto (contagem do sorteio, atrasos). */
 const INTERVALO_DO_RELOGIO_MS = 60 * 1000;
 /** Maior atraso aceito pelo setTimeout (~24,8 dias). */
 const MAIOR_TIMEOUT_MS = 2 ** 31 - 1;
+/** Lista vazia estável, para não recalcular as notificações a cada render. */
+const SEM_TROCAS: PropostaTroca[] = [];
 
 /** Guarda de qual moradia/usuário o dado veio, para não mostrar o de outra moradia após trocar. */
 interface Marcado<T> {
@@ -29,7 +32,8 @@ export function usePainelSemana(moradiaId: string | undefined, uid: string | und
 
   const [semanas, setSemanas] = useState<Marcado<{ atual: Ciclo | null; todas: Ciclo[] }> | null>(null);
   const [minhas, setMinhas] = useState<Marcado<InstanciaTarefa[]> | null>(null);
-  const [trocas, setTrocas] = useState<Marcado<number> | null>(null);
+  const [trocas, setTrocas] = useState<Marcado<PropostaTroca[]> | null>(null);
+  const [respondidas, setRespondidas] = useState<Marcado<PropostaTroca[]> | null>(null);
   const [agora, setAgora] = useState(() => new Date());
 
   const carregarSemana = useCallback(async () => {
@@ -58,7 +62,7 @@ export function usePainelSemana(moradiaId: string | undefined, uid: string | und
   // Semanas que esta tela já conhece (null até a primeira carga), lidas pelo ouvinte abaixo
   const semanasConhecidas = useRef<Set<string> | null>(null);
 
-  // Ocorrências do morador e trocas recebidas, em tempo real
+  // Ocorrências do morador, trocas recebidas e respostas às enviadas, em tempo real
   useEffect(() => {
     if (!moradiaId || !uid) return;
     const marca = `${moradiaId}:${uid}`;
@@ -73,12 +77,16 @@ export function usePainelSemana(moradiaId: string | undefined, uid: string | und
       },
       (erro) => console.warn('Erro ao acompanhar as tarefas do painel:', erro),
     );
-    const pararTrocas = observarTrocasRecebidasPendentes(moradiaId, uid, (quantidade) =>
-      setTrocas({ chave: marca, valor: quantidade }),
+    const pararTrocas = observarTrocasRecebidasPendentes(moradiaId, uid, (propostas) =>
+      setTrocas({ chave: marca, valor: propostas }),
+    );
+    const pararRespondidas = observarTrocasEnviadasRespondidas(moradiaId, uid, (propostas) =>
+      setRespondidas({ chave: marca, valor: propostas }),
     );
     return () => {
       pararMinhas();
       pararTrocas();
+      pararRespondidas();
     };
   }, [moradiaId, uid, recarregar]);
 
@@ -114,7 +122,10 @@ export function usePainelSemana(moradiaId: string | undefined, uid: string | und
     carregando: dadosSemanas === null || listaMinhas === null,
     pontos30Dias: pontosNoPeriodo(listaMinhas ?? [], agora),
     ciclosSemAtraso: ciclosSemAtraso(ciclos, listaMinhas ?? [], agora),
-    trocasPendentes: trocas?.chave === chave ? trocas.valor : 0,
+    /** Propostas de troca pendentes recebidas, da mais nova para a mais antiga. */
+    trocasRecebidas: trocas?.chave === chave ? trocas.valor : SEM_TROCAS,
+    /** Propostas enviadas pelo morador que já tiveram resposta nos últimos dias. */
+    trocasRespondidas: respondidas?.chave === chave ? respondidas.valor : SEM_TROCAS,
     agora,
     recarregar,
   };
