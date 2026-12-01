@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   RefreshControl,
@@ -18,9 +18,10 @@ import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
-import { buscarSemanaAtualComInstancias } from '@/services/ciclos';
+import { usePainelSemana } from '@/components/home/usePainelSemana';
 import { ehAdministrador } from '@/services/moradia';
-import { Ciclo, InstanciaTarefa } from '@/types/ciclo';
+import { DIAS_DOS_PONTOS, estaAtrasada, saudacao } from '@/services/painel';
+import { InstanciaTarefa } from '@/types/ciclo';
 import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
 
 /** Fotos de comprovação pedidas para concluir uma tarefa. */
@@ -37,46 +38,40 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
   const { usuario, perfil, carregando } = useSessao();
-  // Só as ocorrências da semana atual que foram sorteadas para quem está logado
-  const [tarefas, setTarefas] = useState<InstanciaTarefa[]>([]);
-  const [semana, setSemana] = useState<Ciclo | null>(null);
   const [recarregando, setRecarregando] = useState(false);
   const [seletorAberto, setSeletorAberto] = useState(false);
 
-  const moradiaId = perfil?.moradiaId;
-  const uid = perfil?.uid;
   const inicioSemana = perfil?.inicioSemana;
-
-  const atualizarLista = useCallback(async () => {
-    if (!moradiaId || !uid) return;
-    try {
-      // Gera o sorteio da semana se ainda não existir (qualquer morador pode)
-      const { ciclo, instancias } = await buscarSemanaAtualComInstancias(moradiaId);
-      setSemana(ciclo);
-      setTarefas(instancias.filter((i) => i.usuarioId === uid));
-    } catch (erro: any) {
-      Alert.alert('Erro ao carregar tarefas', erro.message);
-    }
-  }, [moradiaId, uid]);
-
-  useFocusEffect(
-    useCallback(() => {
-      atualizarLista();
-    }, [atualizarLista]),
-  );
+  // Tarefas da semana em tempo real, números do painel e trocas recebidas
+  const {
+    semana,
+    tarefasDaSemana: tarefas,
+    pontos30Dias,
+    ciclosSemAtraso,
+    trocasPendentes,
+    agora,
+    recarregar,
+  } = usePainelSemana(perfil?.moradiaId, perfil?.uid);
 
   const handleRefresh = async () => {
     setRecarregando(true);
-    await atualizarLista();
+    await recarregar();
     setRecarregando(false);
   };
 
   const isTarefaConcluida = (t: InstanciaTarefa) => t.status === 'concluida';
 
+  const abrirNotificacoes = () => {
+    if (trocasPendentes > 0) {
+      router.navigate('/trocas');
+      return;
+    }
+    Alert.alert('Notificações', 'Você está em dia com todas as notificações!');
+  };
+
   // Dias até o próximo sorteio: o fim da semana atual (ou, sem semana, o próximo dia de início)
   const { diasRestantesTexto, sorteioSubtitulo } = useMemo(() => {
-    const sorteio = semana?.fimCiclo ?? proximoSorteio(new Date(), inicioSemana);
-    const agora = new Date();
+    const sorteio = semana?.fimCiclo ?? proximoSorteio(agora, inicioSemana);
     const diffMs = sorteio.getTime() - agora.getTime();
     const dias = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     const diasRestantesTexto = dias === 1 ? '1 dia' : `${dias} dias`;
@@ -84,7 +79,7 @@ export default function HomeScreen() {
     const sorteioSubtitulo = descreverDiaDoSorteio(sorteio);
 
     return { diasRestantesTexto, sorteioSubtitulo };
-  }, [semana, inicioSemana]);
+  }, [semana, inicioSemana, agora]);
 
   // Agrupamento das tarefas pelo dia em que devem ser feitas
   const tarefasPorDia = useMemo(() => {
@@ -167,17 +162,21 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.iconBtn}
             activeOpacity={0.8}
-            onPress={() => Alert.alert('Notificações', 'Você está em dia com todas as notificações!')}
-            accessibilityLabel="Notificações"
+            onPress={abrirNotificacoes}
+            accessibilityLabel={
+              trocasPendentes > 0
+                ? `Notificações: ${trocasPendentes} ${trocasPendentes === 1 ? 'proposta' : 'propostas'} de troca`
+                : 'Notificações'
+            }
           >
             <AppIcon name="bell" size={20} color="#FFFFFF" strokeWidth={2} />
-            <View style={styles.notificationDot} />
+            {trocasPendentes > 0 && <View style={styles.notificationDot} />}
           </TouchableOpacity>
         </View>
 
         {/* Saudação com o nome/apelido cadastrado e resumo de tarefas */}
         <View style={styles.greeting}>
-          <Text style={styles.greetingSmall}>Bom dia,</Text>
+          <Text style={styles.greetingSmall}>{saudacao(agora)},</Text>
           <Text style={styles.greetingName}>{primeiroNome}</Text>
           <Text style={styles.greetingSub}>
             {pendentes === 0
@@ -242,20 +241,20 @@ export default function HomeScreen() {
             <View style={[styles.statCard, styles.toneBlue]}>
               <View style={styles.statTop}>
                 <AppIcon name="star" size={16} color={colors.blueFg} strokeWidth={2.4} />
-                <Text style={[styles.statValue, { color: colors.blueFg }]}>30</Text>
+                <Text style={[styles.statValue, { color: colors.blueFg }]}>{pontos30Dias}</Text>
               </View>
               <Text style={[styles.statLabel, { color: '#244F9E' }]}>
-                Pontos em{'\n'}30 dias
+                Pontos em{'\n'}{DIAS_DOS_PONTOS} dias
               </Text>
             </View>
 
             <View style={[styles.statCard, styles.toneGreen]}>
               <View style={styles.statTop}>
                 <AppIcon name="check" size={16} color={colors.greenFg} strokeWidth={2.6} />
-                <Text style={[styles.statValue, { color: colors.greenFg }]}>5</Text>
+                <Text style={[styles.statValue, { color: colors.greenFg }]}>{ciclosSemAtraso}</Text>
               </View>
               <Text style={[styles.statLabel, { color: '#1B6035' }]}>
-                Ciclos sem{'\n'}atraso
+                {ciclosSemAtraso === 1 ? 'Semana' : 'Semanas'} sem{'\n'}atraso
               </Text>
             </View>
 
@@ -307,6 +306,7 @@ export default function HomeScreen() {
               <View style={styles.taskList}>
                 {listaDoDia.map((tarefa) => {
                   const concluida = isTarefaConcluida(tarefa);
+                  const atrasada = estaAtrasada(tarefa, agora);
                   const necessarias = FOTOS_NECESSARIAS;
                   const concluidasFotos = tarefa.fotos.filter(Boolean).length;
                   const meta = visualDaTarefa(tarefa.tarefaNome);
@@ -373,16 +373,24 @@ export default function HomeScreen() {
                         <View
                           style={[
                             styles.statusBadge,
-                            concluida ? styles.statusBadgeDone : styles.statusBadgePending,
+                            concluida
+                              ? styles.statusBadgeDone
+                              : atrasada
+                                ? styles.statusBadgeLate
+                                : styles.statusBadgePending,
                           ]}
                         >
                           <Text
                             style={[
                               styles.statusText,
-                              concluida ? styles.statusTextDone : styles.statusTextPending,
+                              concluida
+                                ? styles.statusTextDone
+                                : atrasada
+                                  ? styles.statusTextLate
+                                  : styles.statusTextPending,
                             ]}
                           >
-                            {concluida ? 'Concluída' : 'Pendente'}
+                            {concluida ? 'Concluída' : atrasada ? 'Atrasada' : 'Pendente'}
                           </Text>
                         </View>
 
@@ -763,12 +771,18 @@ const styles = StyleSheet.create({
   statusBadgeDone: {
     backgroundColor: colors.greenBg,
   },
+  statusBadgeLate: {
+    backgroundColor: colors.coralBg,
+  },
   statusText: {
     fontFamily: 'Manrope-Bold',
     fontSize: 11.5,
   },
   statusTextPending: {
     color: colors.amberFg,
+  },
+  statusTextLate: {
+    color: colors.coralFg,
   },
   statusTextDone: {
     color: colors.greenFg,

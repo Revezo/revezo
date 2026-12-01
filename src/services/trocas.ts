@@ -15,6 +15,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -88,6 +89,27 @@ export async function buscarTarefasElegiveisParaTroca(
     minhasPendentes: pendentes.filter((i) => i.usuarioId === uidUsuario),
     outrasPendentes: pendentes.filter((i) => i.usuarioId !== uidUsuario),
   };
+}
+
+/**
+ * Acompanha em tempo real quantas propostas de troca pendentes o usuário recebeu.
+ * Devolve a função que para de acompanhar.
+ */
+export function observarTrocasRecebidasPendentes(
+  moradiaId: string,
+  uidUsuario: string,
+  aoMudar: (quantidade: number) => void,
+): () => void {
+  const q = query(
+    collection(db, 'trocas'),
+    where('moradiaId', '==', moradiaId),
+    where('destinatarioId', '==', uidUsuario),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => aoMudar(snapshot.docs.filter((d) => d.data().status === 'pendente').length),
+    () => aoMudar(0),
+  );
 }
 
 /**

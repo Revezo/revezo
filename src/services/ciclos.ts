@@ -15,6 +15,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -140,6 +141,32 @@ export async function buscarInstanciaPorId(id: string): Promise<InstanciaTarefa 
   const snap = await getDoc(doc(db, 'instancias_tarefa', id));
   if (!snap.exists()) return null;
   return docParaInstancia(snap.id, snap.data());
+}
+
+/**
+ * Acompanha em tempo real todas as ocorrências do morador na moradia (semana atual e
+ * anteriores): conclusões, fotos e trocas aparecem sem precisar recarregar.
+ * Devolve a função que para de acompanhar.
+ */
+export function observarMinhasInstancias(
+  moradiaId: string,
+  usuarioId: string,
+  aoMudar: (instancias: InstanciaTarefa[]) => void,
+  aoFalhar?: (erro: Error) => void,
+): () => void {
+  const q = query(
+    collection(db, 'instancias_tarefa'),
+    where('moradiaId', '==', moradiaId),
+    where('usuarioId', '==', usuarioId),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      // 'estimate': a conclusão recém-feita já entra com a hora do aparelho, antes do servidor confirmar
+      aoMudar(snapshot.docs.map((d) => docParaInstancia(d.id, d.data({ serverTimestamps: 'estimate' }))));
+    },
+    (erro) => aoFalhar?.(erro),
+  );
 }
 
 /** Ocorrências de várias semanas (consulta em lotes de 30, o limite do `in`). */
