@@ -252,8 +252,9 @@ export default function RankingScreen() {
             onPress={() =>
               Alert.alert(
                 'Pontuação e Ranking',
-                'Sempre que você conclui uma tarefa, o peso dela é somado aos seus pontos acumulados. ' +
-                  'O pódio compara sua pontuação com a dos demais moradores.',
+                'Sempre que você conclui uma tarefa no prazo, o peso dela é somado aos seus ' +
+                  'pontos acumulados. Em caso de atraso, a tarefa vale metade dos pontos ' +
+                  '(divisão inteira). O pódio compara sua pontuação com a dos demais moradores.',
               )
             }
             accessibilityLabel="Ajuda sobre o Ranking"

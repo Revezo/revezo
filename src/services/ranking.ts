@@ -10,7 +10,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { Ciclo, InstanciaTarefa } from '../types/ciclo';
-import { docParaInstancia } from './ciclos';
+import { calcularPontosConclusao, docParaInstancia } from './ciclos';
 
 const MESES_ABREV = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -164,7 +164,14 @@ export async function carregarRankingMoradia(
       const pesoTotal = minhasInstancias.reduce((acc, i) => acc + Math.max(1, i.tarefaPeso), 0);
       const pesoConcluido = minhasInstancias
         .filter((i) => i.status === 'concluida')
-        .reduce((acc, i) => acc + Math.max(1, i.tarefaPeso), 0);
+        .reduce(
+          (acc, i) =>
+            acc +
+            (typeof i.pontosObtidos === 'number'
+              ? i.pontosObtidos
+              : calcularPontosConclusao(Math.max(1, i.tarefaPeso), Boolean(i.entregueComAtraso))),
+          0,
+        );
 
       let progressoCicloAtualPercent = cumprimentoPercent;
       if (pesoTotal > 0 && pesoConcluido > 0) {

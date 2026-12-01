@@ -444,11 +444,21 @@ export default function DetalhesDaTarefaScreen() {
             try {
               setEnviando(true);
               const fotosAtuaisFinal = instancia.fotos || [];
+              let mensagemSucesso = 'Tarefa finalizada com sucesso.';
               if (instancia.id && !instancia.id.startsWith('mock-')) {
-                await concluirInstancia(instancia.id, fotosAtuaisFinal, instancia.tarefaId);
+                const res = await concluirInstancia(
+                  instancia.id,
+                  fotosAtuaisFinal,
+                  instancia.tarefaId,
+                );
+                const rotuloPts = res.pontosGanhos === 1 ? 'ponto' : 'pontos';
+                mensagemSucesso = res.entregueComAtraso
+                  ? `Tarefa finalizada com atraso. Você ganhou ${res.pontosGanhos} ${rotuloPts} ` +
+                    '(metade da pontuação por atraso).'
+                  : `Tarefa finalizada no prazo! Você ganhou ${res.pontosGanhos} ${rotuloPts}.`;
               }
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
-              Alert.alert('Sucesso!', 'Tarefa finalizada com sucesso.', [
+              Alert.alert('Sucesso!', mensagemSucesso, [
                 {
                   text: 'OK',
                   onPress: () => {

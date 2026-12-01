@@ -40,6 +40,8 @@ export interface InstanciaTarefa {
   atribuidaEm: Date;
   concluidaEm: Date | null;
   prazoFim: Date | null;
+  entregueComAtraso?: boolean;
+  pontosObtidos?: number;
   descricao?: string;
 }
 

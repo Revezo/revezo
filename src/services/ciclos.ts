@@ -93,6 +93,8 @@ export function docParaInstancia(id: string, dados: any): InstanciaTarefa {
     atribuidaEm: dados.atribuidaEm?.toDate?.() ?? new Date(),
     concluidaEm: dados.concluidaEm?.toDate?.() ?? null,
     prazoFim: dados.prazoFim?.toDate?.() ?? null,
+    entregueComAtraso: Boolean(dados.entregueComAtraso),
+    pontosObtidos: typeof dados.pontosObtidos === 'number' ? dados.pontosObtidos : undefined,
     descricao: dados.descricao ?? undefined,
   };
 }
@@ -375,15 +377,55 @@ export async function salvarFotosInstancia(
   }
 }
 
+export interface ResultadoConclusao {
+  pontosGanhos: number;
+  entregueComAtraso: boolean;
+}
+
+/**
+ * Calcula os pontos obtidos na conclusão da tarefa.
+ * Em caso de atraso, vale metade da pontuação via divisão inteira (`Math.floor(peso / 2)`).
+ */
+export function calcularPontosConclusao(peso: number, atrasada: boolean): number {
+  const pesoValido = Math.max(0, Math.floor(Number(peso) || 0));
+  if (!atrasada) return pesoValido;
+  return Math.floor(pesoValido / 2);
+}
+
+function parseDataOpcional(valor: any): Date | null {
+  if (!valor) return null;
+  if (typeof valor.toDate === 'function') return valor.toDate();
+  if (valor instanceof Date) return valor;
+  if (typeof valor.seconds === 'number') return new Date(valor.seconds * 1000);
+  const d = new Date(valor);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function verificarAtrasoConclusao(
+  statusAtual: string | undefined,
+  prazoFimRaw: any,
+  agora: Date,
+  fimCicloRaw?: any,
+): boolean {
+  if (statusAtual === 'atrasada') return true;
+  const prazoFim = parseDataOpcional(prazoFimRaw);
+  if (prazoFim) return agora > prazoFim;
+  const fimCiclo = parseDataOpcional(fimCicloRaw);
+  if (fimCiclo) return agora > fimCiclo;
+  return false;
+}
+
 export async function concluirInstancia(
   instanciaId: string,
   fotos: string[] = [],
   tarefaId?: string,
-): Promise<void> {
+): Promise<ResultadoConclusao> {
   let pontosCreditados = false;
+  let resultadoFinal: ResultadoConclusao = { pontosGanhos: 0, entregueComAtraso: false };
   const uidLogado = auth.currentUser?.uid;
+  const agora = new Date();
 
-  // 1. Se existir em instancias_tarefa, conclui e soma o peso nos pontos da moradia do usuário
+  // 1. Se existir em instancias_tarefa, conclui e soma os pontos (metade inteira se atrasada)
   if (instanciaId && !instanciaId.startsWith('mock-')) {
     try {
       const refInst = doc(db, 'instancias_tarefa', instanciaId);
@@ -397,16 +439,28 @@ export async function concluirInstancia(
         const usuarioId: string | undefined = dadosInst.usuarioId;
         const peso = Math.max(0, Number(dadosInst.tarefaPeso ?? 1));
 
+        let fimCicloRaw: any = null;
+        if (dadosInst.status !== 'atrasada' && !dadosInst.prazoFim && dadosInst.cicloId) {
+          const snapCiclo = await transaction.get(doc(db, 'ciclos', dadosInst.cicloId));
+          if (snapCiclo.exists()) {
+            fimCicloRaw = snapCiclo.data().fimCiclo;
+          }
+        }
+
+        const atrasada = jaConcluida
+          ? Boolean(dadosInst.entregueComAtraso)
+          : verificarAtrasoConclusao(dadosInst.status, dadosInst.prazoFim, agora, fimCicloRaw);
+        const pontosGanhos = calcularPontosConclusao(peso, atrasada);
+
         let refMembro = null;
         let pontosAtuais = 0;
-        const deveSomarPontos =
+        const deveRegistrarPontos =
           !jaConcluida &&
           Boolean(moradiaId) &&
           Boolean(usuarioId) &&
-          Boolean(uidLogado) &&
-          peso > 0;
+          Boolean(uidLogado);
 
-        if (deveSomarPontos && moradiaId && usuarioId) {
+        if (deveRegistrarPontos && moradiaId && usuarioId) {
           refMembro = doc(db, 'moradias', moradiaId, 'membros', usuarioId);
           const snapMembro = await transaction.get(refMembro);
           pontosAtuais = snapMembro.exists()
@@ -414,22 +468,27 @@ export async function concluirInstancia(
             : 0;
         }
 
-        transaction.update(refInst, {
-          status: 'concluida' as StatusInstancia,
-          concluidaEm: serverTimestamp(),
-          fotos,
-        });
+        if (!jaConcluida) {
+          transaction.update(refInst, {
+            status: 'concluida' as StatusInstancia,
+            concluidaEm: serverTimestamp(),
+            entregueComAtraso: atrasada,
+            pontosObtidos: pontosGanhos,
+            fotos,
+          });
+        }
 
-        if (deveSomarPontos && refMembro) {
+        if (deveRegistrarPontos && refMembro) {
           transaction.set(
             refMembro,
             {
-              pontosAcumulados: pontosAtuais + peso,
+              pontosAcumulados: pontosAtuais + pontosGanhos,
               atualizadoEm: serverTimestamp(),
             },
             { merge: true },
           );
           pontosCreditados = true;
+          resultadoFinal = { pontosGanhos, entregueComAtraso: atrasada };
         }
       });
     } catch (e) {
@@ -450,12 +509,16 @@ export async function concluirInstancia(
         const jaConcluida = dadosTarefa.status === 'concluida';
         const moradiaId: string | undefined = dadosTarefa.moradiaId;
         const peso = Math.max(0, Number(dadosTarefa.pesoDificuldade ?? 1));
+        const atrasada = jaConcluida
+          ? Boolean(dadosTarefa.entregueComAtraso)
+          : verificarAtrasoConclusao(dadosTarefa.status, dadosTarefa.prazoFim, agora);
+        const pontosGanhos = calcularPontosConclusao(peso, atrasada);
+
         const deveSomarFallback =
           !pontosCreditados &&
           !jaConcluida &&
           Boolean(moradiaId) &&
-          Boolean(uidLogado) &&
-          peso > 0;
+          Boolean(uidLogado);
 
         let refMembro = null;
         let pontosAtuais = 0;
@@ -467,27 +530,34 @@ export async function concluirInstancia(
             : 0;
         }
 
-        transaction.update(refTarefa, {
-          status: 'concluida',
-          concluidaEm: serverTimestamp(),
-          fotos,
-        });
+        if (!jaConcluida) {
+          transaction.update(refTarefa, {
+            status: 'concluida',
+            concluidaEm: serverTimestamp(),
+            entregueComAtraso: atrasada,
+            pontosObtidos: pontosGanhos,
+            fotos,
+          });
+        }
 
         if (deveSomarFallback && refMembro) {
           transaction.set(
             refMembro,
             {
-              pontosAcumulados: pontosAtuais + peso,
+              pontosAcumulados: pontosAtuais + pontosGanhos,
               atualizadoEm: serverTimestamp(),
             },
             { merge: true },
           );
+          resultadoFinal = { pontosGanhos, entregueComAtraso: atrasada };
         }
       });
     } catch (e) {
       console.warn('Erro ao concluir tarefas:', e);
     }
   }
+
+  return resultadoFinal;
 }
 
 
