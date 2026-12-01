@@ -30,7 +30,7 @@ export interface DadosNovaTarefa {
   nome: string;
   frequencia: Frequencia;
   pesoDificuldade: number;
-  /** Opcional: prazo, em dias, para concluir a tarefa depois de sorteada. */
+  /** Opcional: dias a mais, depois do dia da tarefa, para concluí-la. Sem ele, vence no fim do próprio dia. */
   prazoConclusaoDias: number | null;
   /** Opcional: horas mínimas entre o sorteio e a execução da tarefa. */
   janelaAntecedenciaHoras: number | null;
@@ -161,8 +161,8 @@ export function descreverFrequencia(frequencia: Frequencia): string {
 }
 
 export function descreverPrazo(dias: number | null): string {
-  if (dias === null) return 'Sem prazo definido';
-  return dias === 1 ? 'Concluir em 1 dia' : `Concluir em ${dias} dias`;
+  if (dias === null) return 'Vence no fim do dia da tarefa';
+  return dias === 1 ? '1 dia a mais para concluir' : `${dias} dias a mais para concluir`;
 }
 
 export function descreverJanela(horas: number | null): string {

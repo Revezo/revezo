@@ -15,26 +15,18 @@ const DIAS_SEMANA_COMPLETOS = [
   'Sábado',
 ];
 
-export function formatarPrazoTroca(prazo: Date | null): string {
-  if (!prazo) return 'Ciclo Atual';
-  const agora = new Date();
-  const mesmoDia =
-    prazo.getDate() === agora.getDate() &&
-    prazo.getMonth() === agora.getMonth() &&
-    prazo.getFullYear() === agora.getFullYear();
-  if (mesmoDia) return 'Hoje';
-  return `${DIAS_SEMANA_COMPLETOS[prazo.getDay()]} (Ciclo Atual)`;
-}
-
-export function formatarPrazoSeletor(prazo: Date | null): string {
-  if (!prazo) return 'Ciclo atual';
-  const agora = new Date();
-  const mesmoDia =
-    prazo.getDate() === agora.getDate() &&
-    prazo.getMonth() === agora.getMonth() &&
-    prazo.getFullYear() === agora.getFullYear();
-  if (mesmoDia) return 'Hoje';
-  return DIAS_SEMANA_COMPLETOS[prazo.getDay()] ?? 'Ciclo atual';
+/**
+ * Dia em que a ocorrência deve ser feita: "Hoje, 01/12" ou "Terça-feira, 02/12".
+ * Sem dia (ocorrências e propostas antigas): "Nesta semana".
+ */
+export function formatarDiaDaTarefa(dia: Date | null, agora: Date = new Date()): string {
+  if (!dia) return 'Nesta semana';
+  const data = `${String(dia.getDate()).padStart(2, '0')}/${String(dia.getMonth() + 1).padStart(2, '0')}`;
+  const hoje =
+    dia.getDate() === agora.getDate() &&
+    dia.getMonth() === agora.getMonth() &&
+    dia.getFullYear() === agora.getFullYear();
+  return `${hoje ? 'Hoje' : DIAS_SEMANA_COMPLETOS[dia.getDay()]}, ${data}`;
 }
 
 export function formatarTempoRestanteCiclo(cicloFim: Date | null): string {

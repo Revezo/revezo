@@ -2,7 +2,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -20,9 +19,11 @@ import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
+import { PainelNotificacoes } from '@/components/home/PainelNotificacoes';
 import { usePainelSemana } from '@/components/home/usePainelSemana';
 import { ehAdministrador } from '@/services/moradia';
-import { DIAS_DOS_PONTOS, estaAtrasada, saudacao } from '@/services/painel';
+import { montarNotificacoes, useNotificacoesVistas } from '@/services/notificacoes';
+import { DIAS_DOS_PONTOS, estaAtrasada, saudacao, venceNoDiaPrevisto } from '@/services/painel';
 import { InstanciaTarefa } from '@/types/ciclo';
 import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
 
@@ -42,6 +43,9 @@ export default function HomeScreen() {
   const { usuario, perfil, carregando } = useSessao();
   const [recarregando, setRecarregando] = useState(false);
   const [seletorAberto, setSeletorAberto] = useState(false);
+  const [notificacoesAbertas, setNotificacoesAbertas] = useState(false);
+  // Novas no momento em que a folha abriu: continuam destacadas mesmo depois de marcadas como vistas
+  const [novasAoAbrir, setNovasAoAbrir] = useState<Set<string>>(() => new Set());
 
   const inicioSemana = perfil?.inicioSemana;
   // Tarefas da semana em tempo real, números do painel e trocas recebidas
@@ -50,10 +54,17 @@ export default function HomeScreen() {
     tarefasDaSemana: tarefas,
     pontos30Dias,
     ciclosSemAtraso,
-    trocasPendentes,
+    trocasRecebidas,
+    trocasRespondidas,
     agora,
     recarregar,
   } = usePainelSemana(perfil?.moradiaId, perfil?.uid);
+
+  // Notificações do sino: pedidos de troca recebidos, respostas às propostas enviadas e o sorteio
+  const { vistasAte, marcarComoVistas } = useNotificacoesVistas(perfil?.moradiaId, perfil?.uid);
+  const notificacoes = montarNotificacoes(trocasRecebidas, trocasRespondidas, semana, tarefas);
+  // Enquanto lê o que já foi visto, nada conta como novo (o ponto não pisca à toa)
+  const novas = vistasAte === null ? [] : notificacoes.filter((n) => n.data.getTime() > vistasAte);
 
   const handleRefresh = async () => {
     setRecarregando(true);
@@ -63,12 +74,20 @@ export default function HomeScreen() {
 
   const isTarefaConcluida = (t: InstanciaTarefa) => t.status === 'concluida';
 
+  // Marca tudo o que está na lista como visto (o relógio do servidor pode estar à frente do aparelho)
+  const marcarTudoComoVisto = () =>
+    marcarComoVistas(Math.max(Date.now(), ...notificacoes.map((n) => n.data.getTime())));
+
   const abrirNotificacoes = () => {
-    if (trocasPendentes > 0) {
-      router.navigate('/trocas');
-      return;
-    }
-    Alert.alert('Notificações', 'Você está em dia com todas as notificações!');
+    setNovasAoAbrir(new Set(novas.map((n) => n.id)));
+    setNotificacoesAbertas(true);
+    marcarTudoComoVisto();
+  };
+
+  // O que chegou com a folha aberta também já foi visto
+  const fecharNotificacoes = () => {
+    setNotificacoesAbertas(false);
+    marcarTudoComoVisto();
   };
 
   // Dias até o próximo sorteio: o fim da semana atual (ou, sem semana, o próximo dia de início)
@@ -165,14 +184,15 @@ export default function HomeScreen() {
             style={styles.iconBtn}
             activeOpacity={0.8}
             onPress={abrirNotificacoes}
+            accessibilityRole="button"
             accessibilityLabel={
-              trocasPendentes > 0
-                ? `Notificações: ${trocasPendentes} ${trocasPendentes === 1 ? 'proposta' : 'propostas'} de troca`
+              novas.length > 0
+                ? `Notificações: ${novas.length} ${novas.length === 1 ? 'nova' : 'novas'}`
                 : 'Notificações'
             }
           >
             <AppIcon name="bell" size={20} color="#FFFFFF" strokeWidth={2} />
-            {trocasPendentes > 0 && <View style={styles.notificationDot} />}
+            {novas.length > 0 && <View style={styles.notificationDot} />}
           </TouchableOpacity>
         </View>
 
@@ -349,8 +369,11 @@ export default function HomeScreen() {
 
                       <View style={styles.taskBody}>
                         <Text style={styles.taskTitle}>{tarefa.tarefaNome}</Text>
+                        {/* O dia já está no grupo: só diz até quando dá para fazer */}
                         {tarefa.prazoFim && (
-                          <Text style={styles.taskWhen}>Até {diaMes(tarefa.prazoFim)}</Text>
+                          <Text style={styles.taskWhen}>
+                            {venceNoDiaPrevisto(tarefa) ? 'Até o fim do dia' : `Até ${diaMes(tarefa.prazoFim)}`}
+                          </Text>
                         )}
 
                         {/* Indicador de peso com bolinhas */}
@@ -434,6 +457,13 @@ export default function HomeScreen() {
       </ScrollView>
 
       <SeletorMoradias visivel={seletorAberto} aoFechar={() => setSeletorAberto(false)} />
+      <PainelNotificacoes
+        visivel={notificacoesAbertas}
+        aoFechar={fecharNotificacoes}
+        notificacoes={notificacoes}
+        novas={new Set([...novasAoAbrir, ...novas.map((n) => n.id)])}
+        agora={agora}
+      />
     </View>
   );
 }

@@ -10,8 +10,6 @@
 import { MembroParaSorteio } from '../types/ciclo';
 import { Tarefa } from '../types/tarefa';
 
-const UM_DIA_MS = 24 * 60 * 60 * 1000;
-
 /** Tamanho da janela móvel usada para equilibrar a carga. */
 export const SEMANAS_NA_JANELA = 4;
 
@@ -25,11 +23,12 @@ export interface Ocorrencia {
   tarefaPeso: number;
   /** Dia em que a tarefa deve ser feita (00:00). */
   dataPrevista: Date;
+  /** Fim do dia previsto (ou do último dia do prazo da tarefa); passou disso, está atrasada. */
   prazoFim: Date;
   descricao?: string;
 }
 
-function fimDoDia(dia: Date): Date {
+export function fimDoDia(dia: Date): Date {
   return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), 23, 59, 59, 999);
 }
 
@@ -83,6 +82,10 @@ export function gerarOcorrencias(tarefas: Tarefa[], opcoes: OpcoesOcorrencias): 
   const ocorrencias: Ocorrencia[] = [];
   // A semana acaba às 8h do dia de início da seguinte: esse dia já é da próxima semana
   const primeiroDiaDaProxima = new Date(fim.getFullYear(), fim.getMonth(), fim.getDate());
+  // Nenhum prazo passa do último dia da semana
+  const fimDoUltimoDia = fimDoDia(
+    new Date(primeiroDiaDaProxima.getFullYear(), primeiroDiaDaProxima.getMonth(), primeiroDiaDaProxima.getDate() - 1),
+  );
 
   for (
     let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
@@ -94,12 +97,11 @@ export function gerarOcorrencias(tarefas: Tarefa[], opcoes: OpcoesOcorrencias): 
     for (const tarefa of elegiveis) {
       const vezes = vezesNoDia(tarefa, dia);
       for (let i = 0; i < vezes; i++) {
-        // Sem prazo próprio, vale até o fim da semana; com prazo, nunca passa dela
-        let prazoFim = new Date(fim.getTime() - 1);
-        if (tarefa.prazoConclusaoDias !== null) {
-          const limite = fimDoDia(new Date(dia.getTime() + tarefa.prazoConclusaoDias * UM_DIA_MS));
-          if (limite < prazoFim) prazoFim = limite;
-        }
+        // A tarefa é do dia dela: vence no fim desse dia. Com prazo próprio, ganha esses
+        // dias a mais, sem passar do último dia da semana
+        const diasAMais = tarefa.prazoConclusaoDias ?? 0;
+        const limite = fimDoDia(new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() + diasAMais));
+        const prazoFim = limite < fimDoUltimoDia ? limite : fimDoUltimoDia;
         ocorrencias.push({
           tarefaId: tarefa.id,
           tarefaNome: tarefa.nome,

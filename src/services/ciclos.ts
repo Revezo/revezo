@@ -32,6 +32,7 @@ import {
   SemanaAnterior,
   calcularCargaNaJanela,
   distribuirOcorrencias,
+  fimDoDia,
   gerarOcorrencias,
 } from './motorRotacao';
 import { listarTarefas } from './tarefas';
@@ -66,7 +67,19 @@ export function docParaCiclo(id: string, dados: DocumentData): Ciclo {
   };
 }
 
+/**
+ * Ocorrências geradas antes do prazo valer pelo dia da tarefa venciam junto com a semana
+ * (às 7h59 do dia em que a seguinte começa). Os prazos atuais sempre terminam às 23h59:
+ * nas antigas, o prazo passa a ser o fim do dia previsto, como nas novas.
+ */
+function prazoDaInstancia(prazoFim: Date | null, dataPrevista: Date | null): Date | null {
+  if (!prazoFim || !dataPrevista) return prazoFim;
+  const venciaComASemana = prazoFim.getHours() !== 23 || prazoFim.getMinutes() !== 59;
+  return venciaComASemana ? fimDoDia(dataPrevista) : prazoFim;
+}
+
 export function docParaInstancia(id: string, dados: DocumentData): InstanciaTarefa {
+  const dataPrevista = paraData(dados.dataPrevista, null);
   return {
     id,
     cicloId: dados.cicloId,
@@ -81,8 +94,8 @@ export function docParaInstancia(id: string, dados: DocumentData): InstanciaTare
     fotos: dados.fotos ?? [],
     atribuidaEm: paraData(dados.atribuidaEm, new Date()) as Date,
     concluidaEm: paraData(dados.concluidaEm, null),
-    prazoFim: paraData(dados.prazoFim, null),
-    dataPrevista: paraData(dados.dataPrevista, null),
+    prazoFim: prazoDaInstancia(paraData(dados.prazoFim, null), dataPrevista),
+    dataPrevista,
     descricao: dados.descricao ?? undefined,
   };
 }
