@@ -9,7 +9,7 @@ import { RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
-import { Membro, promoverAdmin } from '@/services/membros';
+import { Membro, promoverAdmin, rebaixarAdmin } from '@/services/membros';
 
 /** Primeiro nome, para caber no botão ("Promover Maria"). */
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0];
@@ -20,6 +20,7 @@ export default function PromocaoAdminScreen() {
 
   const [escolhido, setEscolhido] = useState<Membro | null>(null);
   const [promovendo, setPromovendo] = useState(false);
+  const [rebaixandoUid, setRebaixandoUid] = useState<string | null>(null);
 
   const admins = membros?.filter((m) => m.papel === 'admin') ?? [];
   const moradores = membros?.filter((m) => m.papel !== 'admin') ?? [];
@@ -51,13 +52,42 @@ export default function PromocaoAdminScreen() {
     }
   };
 
+  // Só o fundador rebaixa, e nunca a si mesmo
+  const podeRebaixar = (membro: Membro) => !!perfil?.ehFundador && !membro.ehFundador;
+
+  const confirmarRebaixamento = (membro: Membro) => {
+    Alert.alert(
+      `Rebaixar ${membro.nome}?`,
+      'A pessoa volta a ser moradora e deixa de gerenciar tarefas, moradores e a moradia. ' +
+        'Dá para promovê-la de novo depois.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Rebaixar', style: 'destructive', onPress: () => rebaixar(membro) },
+      ],
+    );
+  };
+
+  const rebaixar = async (membro: Membro) => {
+    setRebaixandoUid(membro.uid);
+    try {
+      await rebaixarAdmin(perfil, membro);
+      Alert.alert('Pronto', `${membro.nome} agora é morador da moradia.`);
+      if (escolhido?.uid === membro.uid) setEscolhido(null);
+      recarregar();
+    } catch (e) {
+      Alert.alert('Não foi possível rebaixar', e instanceof Error ? e.message : 'Tente novamente.');
+    } finally {
+      setRebaixandoUid(null);
+    }
+  };
+
   let textoDoBotao = 'Escolha quem promover';
   if (promovendo) textoDoBotao = 'Promovendo...';
   else if (escolhido) textoDoBotao = `Promover ${primeiroNome(escolhido.nome)}`;
 
   return (
     <TelaSecundaria
-      titulo="Promoção de admin"
+      titulo="Administradores"
       rodape={
         moradores.length > 0 && (
           <BotaoPill titulo={textoDoBotao} onPress={confirmar} desabilitado={!escolhido || promovendo} />
@@ -69,7 +99,8 @@ export default function PromocaoAdminScreen() {
           <AppIcon name="crown" size={22} color={colors.amberFg} />
         </View>
         <Text style={styles.avisoTexto}>
-          Admins gerenciam tarefas, moradores e a moradia, e podem promover outros.
+          Admins gerenciam tarefas, moradores e a moradia, e podem promover outros. Só quem criou a
+          moradia rebaixa admins.
         </Text>
       </View>
 
@@ -83,6 +114,20 @@ export default function PromocaoAdminScreen() {
             {admins.map((membro) => (
               <View key={membro.uid} style={styles.cartao}>
                 <IdentidadeMorador membro={membro} souEu={membro.uid === perfil?.uid} />
+                {podeRebaixar(membro) &&
+                  (rebaixandoUid === membro.uid ? (
+                    <ActivityIndicator color={colors.coralFg} />
+                  ) : (
+                    <Pressable
+                      style={({ pressed }) => [styles.rebaixar, pressed && styles.pressionado]}
+                      onPress={() => confirmarRebaixamento(membro)}
+                      disabled={rebaixandoUid !== null || promovendo}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rebaixar ${membro.nome} a morador`}
+                    >
+                      <Text style={styles.rebaixarTexto}>Rebaixar</Text>
+                    </Pressable>
+                  ))}
               </View>
             ))}
           </View>
@@ -184,6 +229,22 @@ const styles = StyleSheet.create({
   opcaoMarcada: {
     borderColor: colors.primary,
     backgroundColor: '#F2F7FF',
+  },
+  rebaixar: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: colors.coralBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rebaixarTexto: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 12.5,
+    color: colors.coralFg,
+  },
+  pressionado: {
+    opacity: 0.7,
   },
   marca: {
     width: 26,

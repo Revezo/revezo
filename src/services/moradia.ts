@@ -35,6 +35,8 @@ export interface PerfilUsuario {
   /** Dia em que a semana da moradia começa e o sorteio acontece. */
   inicioSemana: DiaInicioSemana;
   papel: Papel;
+  /** Criou a moradia: é admin para sempre e é o único que rebaixa administradores. */
+  ehFundador: boolean;
 }
 
 /** Pré-condição do RF4: só administradores cadastram tarefas. */
@@ -93,6 +95,7 @@ export async function carregarPerfil(
     moradiaNome: moradiaSnap.exists() ? moradiaSnap.data().nome ?? 'Moradia' : 'Moradia',
     inicioSemana: lerDiaInicioSemana(moradiaSnap.exists() ? moradiaSnap.data().inicioSemana : undefined),
     papel,
+    ehFundador: moradiaSnap.exists() && moradiaSnap.data().criadaPor === usuario.uid,
   };
 }
 
@@ -230,6 +233,7 @@ export async function criarMoradiaComoAdmin(
     moradiaNome: nome,
     inicioSemana: lerDiaInicioSemana(undefined),
     papel: 'admin',
+    ehFundador: true,
   };
 
   return { perfil, codigoConvite };
@@ -316,6 +320,7 @@ export async function entrarMoradiaComCodigo(
     moradiaNome: moradiaSnap.data()?.nome ?? 'Moradia',
     inicioSemana: lerDiaInicioSemana(moradiaSnap.data()?.inicioSemana),
     papel,
+    ehFundador: ehCriador,
   };
 
   return { perfil };

@@ -108,10 +108,9 @@ function TarefaCardItem({
   const fotosConcluidas = instancia.fotos?.length ?? 0;
   const horarioTexto = formatarHorarioExecucao(instancia);
 
-  // Nome exibido do responsável (se for o próprio usuário, indica "(Você)")
-  const nomeResponsavel = ehUsuarioLogado
-    ? `${instancia.usuarioNome} (Você)`
-    : instancia.usuarioNome || 'Oculto';
+  // Esta aba mostra a semana em andamento: o responsável fica oculto até ela acabar
+  // (o nome aparece no Histórico depois). Nas próprias tarefas, o morador vê "Você".
+  const nomeResponsavel = ehUsuarioLogado ? 'Você' : 'Oculto';
 
   return (
     <TouchableOpacity

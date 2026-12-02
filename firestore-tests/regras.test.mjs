@@ -233,6 +233,55 @@ describe('documento de membro', () => {
     await assertSucceeds(updateDoc(doc(como('admin'), 'moradias', MORADIA, 'membros', 'outro'), { papel: 'admin' }));
   });
 
+  describe('fundador e rebaixamento', () => {
+    // 'admin' é o fundador (criou a moradia); 'admin2' foi promovido depois
+    beforeEach(async () => {
+      await ambiente.withSecurityRulesDisabled(async (contexto) => {
+        const db = contexto.firestore();
+        await setDoc(doc(db, 'moradias', MORADIA, 'membros', 'admin2'), { papel: 'admin' });
+        await setDoc(doc(db, 'moradias', MORADIA, 'membros', 'admin3'), { papel: 'admin' });
+      });
+    });
+    const membro = (quem, uid) => doc(como(quem), 'moradias', MORADIA, 'membros', uid);
+
+    test('admin promovido também promove, mas não rebaixa outro admin', async () => {
+      await assertSucceeds(updateDoc(membro('admin2', 'morador'), { papel: 'admin' }));
+      await assertFails(updateDoc(membro('admin2', 'admin3'), { papel: 'morador' }));
+    });
+
+    test('o fundador rebaixa um admin a morador', async () => {
+      await assertSucceeds(updateDoc(membro('admin', 'admin2'), { papel: 'morador' }));
+    });
+
+    test('ninguém rebaixa o fundador, nem ele mesmo', async () => {
+      await assertFails(updateDoc(membro('admin2', 'admin'), { papel: 'morador' }));
+      await assertFails(updateDoc(membro('admin', 'admin'), { papel: 'morador' }));
+    });
+
+    test('admin tira o fundador do sorteio; o fundador muda o próprio apelido', async () => {
+      await assertSucceeds(updateDoc(membro('admin2', 'admin'), { participaDoSorteio: false }));
+      await assertSucceeds(setDoc(membro('admin', 'admin'), { apelido: 'Fundador' }, { merge: true }));
+    });
+
+    test('admin remove um morador, mas não remove o fundador', async () => {
+      await assertFails(deleteDoc(membro('admin2', 'admin')));
+      await assertSucceeds(deleteDoc(membro('admin2', 'morador')));
+    });
+
+    test('admin promovido encerra a moradia: o fundador sai junto com ela', async () => {
+      const db = como('admin2');
+      const lote = writeBatch(db);
+      [
+        doc(db, 'moradias', MORADIA, 'membros', 'morador'),
+        doc(db, 'moradias', MORADIA, 'membros', 'admin'),
+        doc(db, 'moradias', MORADIA, 'membros', 'admin3'),
+        doc(db, 'moradias', MORADIA),
+        doc(db, 'moradias', MORADIA, 'membros', 'admin2'),
+      ].forEach((ref) => lote.delete(ref));
+      await assertSucceeds(lote.commit());
+    });
+  });
+
   test('membro lista os moradores; estranho não', async () => {
     await assertSucceeds(getDocs(collection(como('morador'), 'moradias', MORADIA, 'membros')));
     await assertFails(getDocs(collection(como('estranho'), 'moradias', MORADIA, 'membros')));

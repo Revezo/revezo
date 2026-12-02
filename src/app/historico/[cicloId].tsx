@@ -94,8 +94,21 @@ function StatusBadgeItem({ status }: { status: StatusInstancia }) {
 // Item de Tarefa dentro do Accordion expandido
 // ---------------------------------------------------------------------------
 
-function TarefaAccordionItem({ instancia }: { instancia: InstanciaTarefa }) {
-  const nomeResponsavel = instancia.usuarioNome || 'Oculto';
+function TarefaAccordionItem({
+  instancia,
+  ehUsuarioLogado,
+  semanaEncerrada,
+}: {
+  instancia: InstanciaTarefa;
+  ehUsuarioLogado: boolean;
+  semanaEncerrada: boolean;
+}) {
+  // O responsável só aparece depois que a semana acaba; nas próprias tarefas, "Você"
+  const nomeResponsavel = ehUsuarioLogado
+    ? 'Você'
+    : semanaEncerrada
+      ? instancia.usuarioNome || 'Morador'
+      : 'Oculto';
   const horario = '18h - 22h';
 
   return (
@@ -122,6 +135,8 @@ export default function HistoricoCicloDetalheScreen() {
   const { cicloId } = useLocalSearchParams<{ cicloId: string }>();
 
   const { usuario } = useSessao();
+  // Momento em que a tela abriu, para saber se a semana já acabou
+  const [abertaEm] = useState(() => Date.now());
   const [carregando, setCarregando] = useState(true);
 
   const [ciclo, setCiclo] = useState<Ciclo | null>(null);
@@ -212,6 +227,9 @@ export default function HistoricoCicloDetalheScreen() {
     const concluidas = instancias.filter((t) => t.status === 'concluida').length;
     return Math.round((concluidas / instancias.length) * 100);
   }, [instancias]);
+
+  // Até a semana acabar, ninguém vê de quem é cada tarefa
+  const semanaEncerrada = !!ciclo && ciclo.fimCiclo.getTime() <= abertaEm;
 
   if (!usuario) return <Redirect href="/login" />;
 
@@ -314,7 +332,12 @@ export default function HistoricoCicloDetalheScreen() {
                       </View>
                     ) : (
                       dia.tarefas.map((tarefa) => (
-                        <TarefaAccordionItem key={tarefa.id} instancia={tarefa} />
+                        <TarefaAccordionItem
+                          key={tarefa.id}
+                          instancia={tarefa}
+                          ehUsuarioLogado={tarefa.usuarioId === usuario.uid}
+                          semanaEncerrada={semanaEncerrada}
+                        />
                       ))
                     )}
                   </View>
