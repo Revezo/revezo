@@ -100,6 +100,23 @@ service cloud.firestore {
       }
 
       match /membros/{uid} {
+        // O fundador é quem criou a moradia
+        function ehOFundador() {
+          return moradia(moradiaId).criadaPor == uid;
+        }
+
+        // O fundador é admin para sempre: ninguém o rebaixa, nem ele mesmo
+        function fundadorContinuaAdmin() {
+          return !ehOFundador() || request.resource.data.papel == 'admin';
+        }
+
+        // Papel mudado por um admin: qualquer admin promove; rebaixar, só o fundador
+        function papelValidoParaOAdmin() {
+          return !camposAlterados().hasAny(['papel']) ||
+            request.resource.data.papel == 'admin' ||
+            (request.resource.data.papel == 'morador' && ehCriadorDaMoradia(moradiaId));
+        }
+
         // O próprio usuário lê o seu (inclusive para saber se já fez parte da moradia)
         allow read: if ehMembroDaMoradia(moradiaId) || request.auth.uid == uid;
 
@@ -112,15 +129,19 @@ service cloud.firestore {
            (ehCriadorDaMoradia(moradiaId) ||
             request.resource.data.codigoConvite == moradia(moradiaId).codigoConvite));
 
-        // O próprio morador cuida dos dados dele (apelido, pontos, melhor posição),
-        // mas não escolhe o papel nem sai do sorteio sozinho.
-        allow update: if ehAdminDaMoradia(moradiaId) ||
-          (request.auth.uid == uid &&
-           !camposAlterados().hasAny(['participaDoSorteio']) &&
-           (!camposAlterados().hasAny(['papel']) || papelValidoParaSi()));
+        // O admin cuida dos moradores (sorteio, papel). O próprio morador cuida dos dados
+        // dele (apelido, pontos, melhor posição), mas não escolhe o papel nem sai do sorteio sozinho.
+        allow update: if fundadorContinuaAdmin() &&
+          ((ehAdminDaMoradia(moradiaId) && papelValidoParaOAdmin()) ||
+           (request.auth.uid == uid &&
+            !camposAlterados().hasAny(['participaDoSorteio']) &&
+            (!camposAlterados().hasAny(['papel']) || papelValidoParaSi())));
 
-        // Sair da moradia (o próprio morador) ou ser removido (pelo admin)
-        allow delete: if ehAdminDaMoradia(moradiaId) || request.auth.uid == uid;
+        // Sair da moradia (o próprio morador) ou ser removido (pelo admin). O fundador
+        // só é removido junto com a moradia inteira (encerrar apaga tudo no mesmo lote).
+        allow delete: if request.auth.uid == uid ||
+          (ehAdminDaMoradia(moradiaId) &&
+           (!ehOFundador() || !existsAfter(/databases/$(database)/documents/moradias/$(moradiaId))));
       }
     }
 

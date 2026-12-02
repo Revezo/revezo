@@ -10,9 +10,10 @@ import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { colors } from '@/constants/theme';
 import { Membro } from '@/services/membros';
 
-export type EstiloDoChip = 'admin' | 'morador' | 'fora';
+export type EstiloDoChip = 'fundador' | 'admin' | 'morador' | 'fora';
 
 const TEXTO_DO_CHIP: Record<EstiloDoChip, string> = {
+  fundador: 'Fundador',
   admin: 'Admin',
   morador: 'Morador',
   fora: 'Fora do sorteio',
@@ -20,7 +21,7 @@ const TEXTO_DO_CHIP: Record<EstiloDoChip, string> = {
 
 interface IdentidadeMoradorProps {
   membro: Membro;
-  /** Por padrão, o papel do morador. */
+  /** Por padrão, o papel do morador ("Fundador" para quem criou a moradia). */
   chip?: EstiloDoChip;
   souEu?: boolean;
   /** Avatar e nome em cinza (ex.: fora do sorteio). */
@@ -28,7 +29,7 @@ interface IdentidadeMoradorProps {
 }
 
 export function IdentidadeMorador({ membro, chip, souEu, apagado }: IdentidadeMoradorProps) {
-  const estilo = chip ?? membro.papel;
+  const estilo = chip ?? (membro.ehFundador ? 'fundador' : membro.papel);
   return (
     <>
       <AvatarMorador nome={membro.nome} fotoUrl={membro.fotoUrl} fontSize={17} apagado={apagado} />
@@ -82,6 +83,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Bold',
     fontSize: 11,
   },
+  chip_fundador: { backgroundColor: colors.violetBg },
+  chipTexto_fundador: { color: colors.violetFg },
   chip_admin: { backgroundColor: colors.amberBg },
   chipTexto_admin: { color: colors.amberFg },
   chip_morador: { backgroundColor: '#E1EBFB' },

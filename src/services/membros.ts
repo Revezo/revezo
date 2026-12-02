@@ -17,6 +17,8 @@ export interface Membro {
   papel: Papel;
   fotoUrl?: string;
   participaDoSorteio: boolean;
+  /** Criou a moradia: é admin para sempre e não pode ser rebaixado. */
+  ehFundador: boolean;
 }
 
 /** Sem o campo gravado, o morador participa: é o comportamento de antes dessa opção existir. */
@@ -25,7 +27,11 @@ export function participaDoSorteio(dadosMembro: { participaDoSorteio?: unknown }
 }
 
 export async function listarMembros(moradiaId: string): Promise<Membro[]> {
-  const snapshot = await getDocs(collection(db, 'moradias', moradiaId, 'membros'));
+  const [snapshot, moradiaSnap] = await Promise.all([
+    getDocs(collection(db, 'moradias', moradiaId, 'membros')),
+    getDoc(doc(db, 'moradias', moradiaId)),
+  ]);
+  const fundadorId: string | undefined = moradiaSnap.data()?.criadaPor;
 
   const membros = await Promise.all(
     snapshot.docs.map(async (membroDoc) => {
@@ -46,6 +52,7 @@ export async function listarMembros(moradiaId: string): Promise<Membro[]> {
         papel: dados.papel === 'admin' ? 'admin' : 'morador',
         fotoUrl: usuario?.fotoUrl || dados.fotoUrl || undefined,
         participaDoSorteio: participaDoSorteio(dados),
+        ehFundador: membroDoc.id === fundadorId,
       } satisfies Membro;
     }),
   );
@@ -63,6 +70,18 @@ export async function promoverAdmin(perfil: PerfilUsuario | null, uid: string): 
     throw new PermissaoNegadaError('Apenas administradores da moradia podem promover moradores.');
   }
   await updateDoc(doc(db, 'moradias', perfil.moradiaId, 'membros', uid), { papel: 'admin' });
+}
+
+/**
+ * Rebaixa um administrador a morador. Só o fundador da moradia rebaixa, e ele mesmo
+ * nunca é rebaixado (as regras do Firestore conferem as duas coisas).
+ */
+export async function rebaixarAdmin(perfil: PerfilUsuario | null, membro: Membro): Promise<void> {
+  if (!perfil?.ehFundador) {
+    throw new PermissaoNegadaError('Só quem criou a moradia pode rebaixar administradores.');
+  }
+  if (membro.ehFundador) throw new Error('Quem criou a moradia continua sempre como administrador.');
+  await updateDoc(doc(db, 'moradias', perfil.moradiaId, 'membros', membro.uid), { papel: 'morador' });
 }
 
 /**

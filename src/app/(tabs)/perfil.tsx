@@ -228,8 +228,10 @@ export default function PerfilScreen() {
               <Linha
                 icone="crown"
                 tom="amber"
-                titulo="Promoção de admin"
-                subtitulo="Promover outro morador a administrador"
+                titulo="Administradores"
+                subtitulo={
+                  perfil.ehFundador ? 'Promover moradores ou rebaixar admins' : 'Promover outro morador a administrador'
+                }
                 onPress={() => router.push('/promocao-admin')}
               />
               <Linha
