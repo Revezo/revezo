@@ -27,50 +27,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { collection, getDocs, query, where } from 'firebase/firestore';
-import { auth, db } from '../firebaseConfig';
 import {
+  FOTOS_MINIMAS_PARA_FINALIZAR,
   buscarInstanciaPorId,
   concluirInstancia,
-  docParaInstancia,
   salvarFotosInstancia,
 } from '../services/ciclos';
 import { buscarMoradiaPorId } from '../services/moradia';
 import { obterUrlVisualizacaoFoto, uploadFotoComprovacao } from '../services/r2Storage';
 import { buscarTarefaPorId } from '../services/tarefas';
+import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
+import { estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
-import { Tarefa } from '../types/tarefa';
-
-const DESCRICAO_LOUCA =
-  'Lavar, secar e guardar toda a louça acumulada do período da janta. ' +
-  'Deixar a pia limpa, o ralo desimpedido e passar um pano úmido no fogão.';
-
-const DESCRICAO_PADRAO =
-  'Executar todas as atividades relacionadas a esta tarefa com zelo, ' +
-  'garantindo o bom convívio e a organização da moradia.';
-
-// ---------------------------------------------------------------------------
-// Mock padrão para preview quando nenhum ID for passado via rota
-// ---------------------------------------------------------------------------
-function criarMockInstancia(usuarioAtualId?: string): InstanciaTarefa {
-  return {
-    id: 'mock-louca',
-    cicloId: 'mock-ciclo-1',
-    numeroCiclo: 1,
-    tarefaId: 'mock-tarefa-louca',
-    tarefaNome: 'Louça da cozinha',
-    tarefaPeso: 3,
-    moradiaId: 'mock-moradia',
-    usuarioId: usuarioAtualId || 'mock-user-owner',
-    usuarioNome: 'Luiza',
-    status: 'pendente',
-    fotos: [],
-    atribuidaEm: new Date(),
-    concluidaEm: null,
-    prazoFim: new Date(),
-    descricao: DESCRICAO_LOUCA,
-  };
-}
+import { DESCRICAO_PADRAO, Tarefa } from '../types/tarefa';
 
 // ---------------------------------------------------------------------------
 // Cabeçalho: Voltar + Título Central + Status Badge (badge só após carregar)
@@ -139,98 +108,37 @@ export default function DetalhesDaTarefaScreen() {
 
   const [instancia, setInstancia] = useState<InstanciaTarefa | null>(null);
   const [tarefaOrigem, setTarefaOrigem] = useState<Tarefa | null>(null);
-  const [moradiaInfo, setMoradiaInfo] = useState<{ nome: string; endereco?: string }>({
-    nome: 'Moradia da Luiza',
-    endereco: 'Nova Imperatriz',
-  });
+  const [moradiaInfo, setMoradiaInfo] = useState<{ nome: string; endereco?: string }>({ nome: '' });
+  // 'nao-encontrada': a tarefa não existe mais; 'falha': não deu para carregar (ex.: sem internet)
+  const [erroCarga, setErroCarga] = useState<'nao-encontrada' | 'falha' | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
-  // Carrega dados da tarefa / instância
+  // Carrega a ocorrência da tarefa (e, à parte, a moradia e o cadastro da tarefa)
   useEffect(() => {
     let cancelado = false;
 
     const carregarDados = async () => {
       try {
-        if (id) {
-          let item = await buscarInstanciaPorId(id);
-
-          if (!item) {
-            // Se não encontrou como instância, pode ser uma Tarefa vinda da Home
-            const tarefa = await buscarTarefaPorId(id);
-            if (tarefa) {
-              setTarefaOrigem(tarefa);
-
-              // Tenta localizar se já existe uma instância dessa tarefa no ciclo ativo
-              let instanciaVinculada: InstanciaTarefa | null = null;
-              try {
-                const qInst = query(
-                  collection(db, 'instancias_tarefa'),
-                  where('moradiaId', '==', tarefa.moradiaId),
-                  where('tarefaId', '==', tarefa.id),
-                );
-                const instSnap = await getDocs(qInst);
-                if (!instSnap.empty) {
-                  const lista = instSnap.docs.map((d) => docParaInstancia(d.id, d.data()));
-                  lista.sort((a, b) => b.atribuidaEm.getTime() - a.atribuidaEm.getTime());
-                  instanciaVinculada = lista[0];
-                }
-              } catch (errInst) {
-                console.warn('Erro ao consultar instância por tarefaId:', errInst);
-              }
-
-              if (instanciaVinculada) {
-                item = instanciaVinculada;
-              } else {
-                item = {
-                  id: tarefa.id,
-                  cicloId: '',
-                  numeroCiclo: 1,
-                  tarefaId: tarefa.id,
-                  tarefaNome: tarefa.nome,
-                  tarefaPeso: tarefa.pesoDificuldade,
-                  moradiaId: tarefa.moradiaId,
-                  usuarioId: tarefa.criadaPor || auth.currentUser?.uid || '',
-                  usuarioNome: auth.currentUser?.displayName || 'Morador',
-                  status: 'pendente',
-                  fotos: tarefa.fotos || [],
-                  atribuidaEm: tarefa.criadaEm || new Date(),
-                  concluidaEm: null,
-                  prazoFim: null,
-                  descricao: tarefa.descricao,
-                };
-              }
-            }
-          }
-
-          if (item) {
-            setInstancia(item);
-
-            // Busca detalhes da moradia
-            if (item.moradiaId) {
-              const m = await buscarMoradiaPorId(item.moradiaId);
-              if (m) {
-                setMoradiaInfo({
-                  nome: m.nome,
-                  endereco: m.endereco || '',
-                });
-              }
-            }
-
-            // Busca tarefa de origem para obter descrição e janela adicionais, se houver
-            if (item.tarefaId) {
-              const t = await buscarTarefaPorId(item.tarefaId);
-              if (t) setTarefaOrigem(t);
-            }
-          } else {
-            // Se não encontrou no Firestore, usa o mock padrão
-            setInstancia(criarMockInstancia(auth.currentUser?.uid));
-          }
-        } else {
-          // Sem ID na rota: usa o mock do mockup
-          setInstancia(criarMockInstancia(auth.currentUser?.uid));
+        const item = id ? await buscarInstanciaPorId(id) : null;
+        if (cancelado) return;
+        if (!item) {
+          setErroCarga('nao-encontrada');
+          return;
         }
+        setErroCarga(null);
+        setInstancia(item);
+
+        // Detalhes extras: se falharem, a tela continua com o que já tem
+        const [moradia, tarefa] = await Promise.all([
+          buscarMoradiaPorId(item.moradiaId).catch(() => null),
+          item.tarefaId ? buscarTarefaPorId(item.tarefaId).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (cancelado) return;
+        if (moradia) setMoradiaInfo({ nome: moradia.nome, endereco: moradia.endereco || '' });
+        if (tarefa) setTarefaOrigem(tarefa);
       } catch (e) {
         console.warn('Erro ao carregar detalhes da tarefa:', e);
-        setInstancia(criarMockInstancia(auth.currentUser?.uid));
+        if (!cancelado) setErroCarga('falha');
       } finally {
         if (!cancelado) setCarregando(false);
       }
@@ -241,7 +149,13 @@ export default function DetalhesDaTarefaScreen() {
     return () => {
       cancelado = true;
     };
-  }, [id]);
+  }, [id, tentativa]);
+
+  const tentarDeNovo = () => {
+    setCarregando(true);
+    setErroCarga(null);
+    setTentativa((t) => t + 1);
+  };
 
   // Regra fundamental: botão só aparece se usuário logado for o mesmo associado à task
   const ehUsuarioAssociado = useMemo(() => {
@@ -249,21 +163,18 @@ export default function DetalhesDaTarefaScreen() {
     return usuario.uid === instancia.usuarioId;
   }, [usuario, instancia]);
 
-  // Subtítulo da moradia (ex: "Moradia da Luiza, Nova Imperatriz")
+  // Subtítulo da moradia (ex: "Apartamento 302, Rua das Flores")
   const subtituloMoradia = useMemo(() => {
-    const nome = moradiaInfo.nome || perfil?.moradiaNome || 'Moradia da Luiza';
-    const end = moradiaInfo.endereco?.trim() || 'Nova Imperatriz';
+    const nome = moradiaInfo.nome || perfil?.moradiaNome || '';
+    const end = moradiaInfo.endereco?.trim();
     return end ? `${nome}, ${end}` : nome;
   }, [moradiaInfo, perfil]);
 
-  // Descrição da tarefa
+  // Descrição: a atual da tarefa (uma edição aparece na hora, inclusive na semana em andamento);
+  // se a tarefa foi removida, a que a ocorrência guardou no sorteio; sem nenhuma, o texto padrão
   const descricaoExibida = useMemo(() => {
-    if (instancia?.descricao) return instancia.descricao;
-    if (tarefaOrigem?.descricao) return tarefaOrigem.descricao;
-    if (instancia?.tarefaNome.toLowerCase().includes('louça')) {
-      return DESCRICAO_LOUCA;
-    }
-    return DESCRICAO_PADRAO;
+    if (tarefaOrigem) return tarefaOrigem.descricao || DESCRICAO_PADRAO;
+    return instancia?.descricao || DESCRICAO_PADRAO;
   }, [instancia, tarefaOrigem]);
 
   // Formatação da janela de execução
@@ -286,42 +197,24 @@ export default function DetalhesDaTarefaScreen() {
   // Modal de visualização em tela cheia (ativo após tarefa concluída)
   const [fotoVisualizando, setFotoVisualizando] = useState<string | null>(null);
 
-  // Capturar foto da câmera ou escolher da galeria
-  const capturarFoto = async (indice: number, origem: 'camera' | 'galeria') => {
+  // Tirar a foto de comprovação. Só pela câmera, nunca da galeria: assim ninguém usa uma
+  // foto antiga para a tarefa desta semana. (A foto de perfil continua aceitando a galeria.)
+  const capturarFoto = async (indice: number) => {
     try {
-      let result: ImagePicker.ImagePickerResult;
-
-      if (origem === 'camera') {
-        const permissao = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permissao.granted) {
-          Alert.alert(
-            'Permissão necessária',
-            'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
-          );
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.8,
-        });
-      } else {
-        const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permissao.granted) {
-          Alert.alert(
-            'Permissão necessária',
-            'É necessário permitir o acesso à galeria para anexar fotos de comprovação.',
-          );
-          return;
-        }
-        result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          aspect: [4, 3],
-          quality: 0.8,
-        });
+      const permissao = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permissao.granted) {
+        Alert.alert(
+          'Permissão necessária',
+          'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
+        );
+        return;
       }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+      });
 
       if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
@@ -354,7 +247,7 @@ export default function DetalhesDaTarefaScreen() {
       novasFotos[indice] = key;
 
       if (instancia) {
-        await salvarFotosInstancia(instancia.id, novasFotos, instancia.tarefaId);
+        await salvarFotosInstancia(instancia.id, novasFotos);
         setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
         // Remove a URI local: a partir daqui, a URL assinada do R2 será usada
         setFotosUriLocais((prev) => {
@@ -403,25 +296,16 @@ export default function DetalhesDaTarefaScreen() {
       return;
     }
 
+    // Espaço vazio: abre a câmera direto. Com foto: confirma antes de tirar outra no lugar
     const temFoto = Boolean(instancia?.fotos?.[indice]);
-    Alert.alert(
-      temFoto ? `Substituir Foto ${indice + 1}` : `Adicionar Foto ${indice + 1}`,
-      'Escolha como deseja obter a foto:',
-      [
-        {
-          text: 'Tirar Foto',
-          onPress: () => capturarFoto(indice, 'camera'),
-        },
-        {
-          text: 'Escolher da Galeria',
-          onPress: () => capturarFoto(indice, 'galeria'),
-        },
-        {
-          text: 'Cancelar',
-          style: 'cancel',
-        },
-      ],
-    );
+    if (!temFoto) {
+      capturarFoto(indice);
+      return;
+    }
+    Alert.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Tirar nova foto', onPress: () => capturarFoto(indice) },
+    ]);
   };
 
   // Finalizar tarefa (botão sempre acessível para o usuário responsável)
@@ -430,6 +314,11 @@ export default function DetalhesDaTarefaScreen() {
 
     if (instancia.status === 'concluida') {
       Alert.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
+      return;
+    }
+
+    if (fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) {
+      Alert.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
       return;
     }
 
@@ -444,19 +333,17 @@ export default function DetalhesDaTarefaScreen() {
             try {
               setEnviando(true);
               const fotosAtuaisFinal = instancia.fotos || [];
-              let mensagemSucesso = 'Tarefa finalizada com sucesso.';
-              if (instancia.id && !instancia.id.startsWith('mock-')) {
-                const res = await concluirInstancia(
-                  instancia.id,
-                  fotosAtuaisFinal,
-                  instancia.tarefaId,
-                );
-                const rotuloPts = res.pontosGanhos === 1 ? 'ponto' : 'pontos';
-                mensagemSucesso = res.entregueComAtraso
-                  ? `Tarefa finalizada com atraso. Você ganhou ${res.pontosGanhos} ${rotuloPts} ` +
-                    '(metade da pontuação por atraso).'
-                  : `Tarefa finalizada no prazo! Você ganhou ${res.pontosGanhos} ${rotuloPts}.`;
-              }
+              // Se não gravar (sem internet, tarefa apagada...), cai no catch e não diz que deu certo
+              const resultado = await concluirInstancia(instancia.id, fotosAtuaisFinal);
+              const rotuloPontos = resultado.pontosGanhos === 1 ? 'ponto' : 'pontos';
+              const mensagemSucesso = resultado.entregueComAtraso
+                ? `Tarefa finalizada com atraso. Você ganhou ${resultado.pontosGanhos} ${rotuloPontos} ` +
+                  '(metade da pontuação por atraso).'
+                : `Tarefa finalizada no prazo! Você ganhou ${resultado.pontosGanhos} ${rotuloPontos}.`;
+              // A tarefa não pode mais ser trocada: cancela as propostas pendentes com ela
+              cancelarTrocasPendentesDaInstancia(instancia.moradiaId, instancia.id).catch((erro) =>
+                console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
+              );
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
               Alert.alert('Sucesso!', mensagemSucesso, [
                 {
@@ -489,7 +376,35 @@ export default function DetalhesDaTarefaScreen() {
     );
   }
 
-  const statusAtual: StatusInstancia = instancia?.status ?? 'pendente';
+  if (erroCarga || !instancia) {
+    const naoEncontrada = erroCarga !== 'falha';
+    return (
+      <View style={styles.screen}>
+        <View style={[styles.scrollContent, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+          <CabecalhoDetalhes />
+          <View style={styles.erroCard}>
+            <Text style={styles.erroTitulo}>
+              {naoEncontrada ? 'Tarefa não encontrada' : 'Não foi possível carregar a tarefa'}
+            </Text>
+            <Text style={styles.erroTexto}>
+              {naoEncontrada
+                ? 'Ela pode ter sido removida ou trocada de semana.'
+                : 'Verifique sua conexão e tente de novo.'}
+            </Text>
+            {!naoEncontrada && (
+              <TouchableOpacity style={styles.erroBotao} activeOpacity={0.8} onPress={tentarDeNovo}>
+                <Text style={styles.erroBotaoTexto}>Tentar de novo</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  const statusAtual: StatusInstancia = instancia.status;
+  // Atrasada é calculada pelo prazo, igual na Home e no Ciclo (não é gravada no Firestore)
+  const statusExibido: StatusInstancia = estaAtrasada(instancia) ? 'atrasada' : statusAtual;
 
   return (
     <View style={styles.screen}>
@@ -500,11 +415,11 @@ export default function DetalhesDaTarefaScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <CabecalhoDetalhes status={statusAtual} />
+        <CabecalhoDetalhes status={statusExibido} />
 
         {/* Card Principal de Detalhes da Tarefa */}
         <View style={styles.mainCard}>
-          <Text style={styles.cardTitle}>{instancia?.tarefaNome || 'Louça da cozinha'}</Text>
+          <Text style={styles.cardTitle}>{instancia.tarefaNome}</Text>
           <Text style={styles.cardSubtitle}>{subtituloMoradia}</Text>
 
           <Text style={styles.cardDescription}>{descricaoExibida}</Text>
@@ -626,18 +541,27 @@ export default function DetalhesDaTarefaScreen() {
         {/* Botão Finalizar Tarefa: SÓ APARECE SE O USUÁRIO LOGADO FOR O MESMO ASSOCIADO À TASK
             E A TAREFA AINDA NÃO FOI CONCLUÍDA */}
         {ehUsuarioAssociado && statusAtual !== 'concluida' && (
-          <TouchableOpacity
-            style={[styles.botaoEnviar, enviando && styles.botaoEnviarDesabilitado]}
-            activeOpacity={0.85}
-            onPress={handleFinalizarTarefa}
-            disabled={enviando}
-          >
-            {enviando ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.botaoEnviarTexto}>Finalizar Tarefa</Text>
+          <>
+            {fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR && (
+              <Text style={styles.avisoFoto}>Envie pelo menos uma foto para finalizar.</Text>
             )}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.botaoEnviar,
+                (enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) && styles.botaoEnviarDesabilitado,
+              ]}
+              activeOpacity={0.85}
+              onPress={handleFinalizarTarefa}
+              disabled={enviando}
+              accessibilityState={{ disabled: enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR }}
+            >
+              {enviando ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.botaoEnviarTexto}>Finalizar Tarefa</Text>
+              )}
+            </TouchableOpacity>
+          </>
         )}
       </ScrollView>
 
@@ -684,6 +608,43 @@ export default function DetalhesDaTarefaScreen() {
 // Estilos
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
+  erroCard: {
+    marginTop: 24,
+    padding: 22,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+  },
+  erroTitulo: {
+    fontFamily: 'Sora-Bold',
+    fontSize: 17,
+    color: colors.textDark,
+    textAlign: 'center',
+  },
+  erroTexto: {
+    marginTop: 6,
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  erroBotao: {
+    marginTop: 16,
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  erroBotaoTexto: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 14,
+    color: '#FFFFFF',
+  },
   screen: {
     flex: 1,
     backgroundColor: '#F4F7FD',
@@ -947,7 +908,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   botaoEnviarDesabilitado: {
-    opacity: 0.7,
+    opacity: 0.5,
+  },
+  avisoFoto: {
+    marginBottom: 10,
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
   },
   botaoEnviarTexto: {
     fontFamily: 'Manrope-Bold',

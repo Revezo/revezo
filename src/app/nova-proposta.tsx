@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BolinhasPeso,
   TopbarTrocas,
-  formatarPrazoSeletor,
+  formatarDiaDaTarefa,
 } from '@/components/trocas/TrocasUI';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
@@ -32,8 +32,8 @@ import { InstanciaTarefa } from '@/types/ciclo';
 type CampoModal = 'propria' | 'outra' | null;
 
 function formatarResumoTarefa(tarefa: InstanciaTarefa): string {
-  const prazo = formatarPrazoSeletor(tarefa.prazoFim);
-  return `${tarefa.tarefaNome} (${prazo}, Peso ${tarefa.tarefaPeso})`;
+  const dia = formatarDiaDaTarefa(tarefa.dataPrevista);
+  return `${tarefa.tarefaNome} (${dia}, Peso ${tarefa.tarefaPeso})`;
 }
 
 export default function NovaPropostaScreen() {
@@ -275,7 +275,7 @@ export default function NovaPropostaScreen() {
                     <View style={styles.modalOptionInfo}>
                       <Text style={styles.modalOptionTitle}>{item.tarefaNome}</Text>
                       <Text style={styles.modalOptionSub}>
-                        {formatarPrazoSeletor(item.prazoFim)} • Peso {item.tarefaPeso}
+                        {formatarDiaDaTarefa(item.dataPrevista)} • Peso {item.tarefaPeso}
                       </Text>
                     </View>
                     <BolinhasPeso peso={item.tarefaPeso} />

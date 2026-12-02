@@ -38,8 +38,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O aplicativo precisa de acesso às suas fotos para anexar a comprovação da tarefa.",
-          "cameraPermission": "O aplicativo precisa de acesso à câmera para tirar fotos de comprovação da tarefa."
+          "photosPermission": "O aplicativo precisa de acesso às suas fotos para você escolher sua foto de perfil.",
+          "cameraPermission": "O aplicativo precisa de acesso à câmera para tirar fotos de comprovação da tarefa e sua foto de perfil."
         }
       ]
     ],

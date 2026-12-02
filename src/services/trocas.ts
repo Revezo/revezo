@@ -15,21 +15,18 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { InstanciaTarefa } from '../types/ciclo';
 import { PropostaTroca, StatusTroca } from '../types/troca';
-import {
-  atualizarStatusCiclos,
-  buscarCicloAtivo,
-  buscarCiclosDoMes,
-  buscarInstanciasDoCiclo,
-} from './ciclos';
+import { buscarSemanaAtualComInstancias } from './ciclos';
 
 function parseDataOpcional(valor: any): Date | null {
   if (!valor) return null;
@@ -54,11 +51,13 @@ function docParaTroca(id: string, dados: any): PropostaTroca {
     tarefaOrigemPeso: Number(dados.tarefaOrigemPeso ?? 1),
     tarefaOrigemDescricao: dados.tarefaOrigemDescricao ?? undefined,
     tarefaOrigemPrazo: parseDataOpcional(dados.tarefaOrigemPrazo),
+    tarefaOrigemData: parseDataOpcional(dados.tarefaOrigemData),
     instanciaSolicitadaId: dados.instanciaSolicitadaId,
     tarefaSolicitadaNome: dados.tarefaSolicitadaNome ?? 'Tarefa',
     tarefaSolicitadaPeso: Number(dados.tarefaSolicitadaPeso ?? 1),
     tarefaSolicitadaDescricao: dados.tarefaSolicitadaDescricao ?? undefined,
     tarefaSolicitadaPrazo: parseDataOpcional(dados.tarefaSolicitadaPrazo),
+    tarefaSolicitadaData: parseDataOpcional(dados.tarefaSolicitadaData),
     status: (dados.status ?? 'pendente') as StatusTroca,
     motivoRecusa: dados.motivoRecusa ?? undefined,
     cicloFim: parseDataOpcional(dados.cicloFim),
@@ -75,24 +74,20 @@ export interface TarefasElegiveisTroca {
 }
 
 /**
- * Busca o ciclo ativo atual e separa as tarefas pendentes do usuário
+ * Busca a semana atual (gerando o sorteio dela, se preciso) e separa as tarefas pendentes do usuário
  * das tarefas pendentes dos demais moradores.
  */
 export async function buscarTarefasElegiveisParaTroca(
   moradiaId: string,
   uidUsuario: string,
 ): Promise<TarefasElegiveisTroca | null> {
-  await atualizarStatusCiclos(moradiaId);
-
-  let ciclo = await buscarCicloAtivo(moradiaId);
-  if (!ciclo) {
-    const ciclosMes = await buscarCiclosDoMes(moradiaId);
-    ciclo = ciclosMes.find((c) => c.status !== 'encerrado') ?? ciclosMes[0] ?? null;
-  }
+  const { ciclo, instancias: todas } = await buscarSemanaAtualComInstancias(moradiaId);
   if (!ciclo) return null;
 
-  const todas = await buscarInstanciasDoCiclo(ciclo.id);
-  const pendentes = todas.filter((i) => i.status === 'pendente');
+  // Na ordem dos dias em que devem ser feitas, para o morador achar a ocorrência certa
+  const pendentes = todas
+    .filter((i) => i.status === 'pendente')
+    .sort((a, b) => (a.dataPrevista?.getTime() ?? 0) - (b.dataPrevista?.getTime() ?? 0));
 
   return {
     cicloId: ciclo.id,
@@ -100,6 +95,108 @@ export async function buscarTarefasElegiveisParaTroca(
     minhasPendentes: pendentes.filter((i) => i.usuarioId === uidUsuario),
     outrasPendentes: pendentes.filter((i) => i.usuarioId !== uidUsuario),
   };
+}
+
+/**
+ * Acompanha em tempo real as propostas de troca pendentes que o usuário recebeu,
+ * da mais nova para a mais antiga. Devolve a função que para de acompanhar.
+ */
+export function observarTrocasRecebidasPendentes(
+  moradiaId: string,
+  uidUsuario: string,
+  aoMudar: (propostas: PropostaTroca[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'trocas'),
+    where('moradiaId', '==', moradiaId),
+    where('destinatarioId', '==', uidUsuario),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) =>
+      aoMudar(
+        snapshot.docs
+          .map((d) => docParaTroca(d.id, d.data()))
+          .filter((t) => t.status === 'pendente')
+          .sort((a, b) => b.criadaEm.getTime() - a.criadaEm.getTime()),
+      ),
+    () => aoMudar([]),
+  );
+}
+
+/** Por quantos dias a resposta de uma proposta enviada continua aparecendo nas notificações. */
+const DIAS_DAS_RESPOSTAS = 7;
+
+/**
+ * Acompanha em tempo real as propostas que o usuário enviou e que já tiveram resposta
+ * (aceita, recusada ou cancelada) nos últimos dias, da resposta mais nova para a mais antiga.
+ * Devolve a função que para de acompanhar.
+ */
+export function observarTrocasEnviadasRespondidas(
+  moradiaId: string,
+  uidUsuario: string,
+  aoMudar: (propostas: PropostaTroca[]) => void,
+): () => void {
+  const q = query(
+    collection(db, 'trocas'),
+    where('moradiaId', '==', moradiaId),
+    where('proponenteId', '==', uidUsuario),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const desde = Date.now() - DIAS_DAS_RESPOSTAS * 24 * 60 * 60 * 1000;
+      aoMudar(
+        snapshot.docs
+          .map((d) => docParaTroca(d.id, d.data()))
+          .filter((t) => t.status !== 'pendente' && t.respondidaEm && t.respondidaEm.getTime() >= desde)
+          .sort((a, b) => (b.respondidaEm?.getTime() ?? 0) - (a.respondidaEm?.getTime() ?? 0)),
+      );
+    },
+    () => aoMudar([]),
+  );
+}
+
+/**
+ * Cancela as propostas de troca ainda pendentes que envolvem uma tarefa que acabou de ser
+ * finalizada: ela não pode mais ser trocada, e quem recebeu a proposta não precisa
+ * descobrir isso só ao tentar aceitar. Quem finaliza é o responsável pela tarefa, ou
+ * seja, o proponente ou o destinatário de cada proposta, que as regras deixam atualizar.
+ */
+export async function cancelarTrocasPendentesDaInstancia(
+  moradiaId: string,
+  instanciaId: string,
+): Promise<number> {
+  const [comoOferecida, comoPedida] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, 'trocas'),
+        where('moradiaId', '==', moradiaId),
+        where('instanciaOrigemId', '==', instanciaId),
+      ),
+    ),
+    getDocs(
+      query(
+        collection(db, 'trocas'),
+        where('moradiaId', '==', moradiaId),
+        where('instanciaSolicitadaId', '==', instanciaId),
+      ),
+    ),
+  ]);
+
+  const pendentes = [...comoOferecida.docs, ...comoPedida.docs].filter((d) => d.data().status === 'pendente');
+  if (pendentes.length === 0) return 0;
+
+  const lote = writeBatch(db);
+  pendentes.forEach((d) =>
+    lote.update(d.ref, {
+      status: 'cancelada' as StatusTroca,
+      motivoRecusa: 'A tarefa foi finalizada antes da resposta.',
+      respondidaEm: serverTimestamp(),
+    }),
+  );
+  await lote.commit();
+  return pendentes.length;
 }
 
 /**
@@ -210,12 +307,16 @@ export async function criarPropostaTroca(params: {
     tarefaOrigemPrazo: instanciaOrigem.prazoFim
       ? Timestamp.fromDate(instanciaOrigem.prazoFim)
       : null,
+    tarefaOrigemData: instanciaOrigem.dataPrevista ? Timestamp.fromDate(instanciaOrigem.dataPrevista) : null,
     instanciaSolicitadaId: instanciaSolicitada.id,
     tarefaSolicitadaNome: instanciaSolicitada.tarefaNome,
     tarefaSolicitadaPeso: instanciaSolicitada.tarefaPeso,
     tarefaSolicitadaDescricao: instanciaSolicitada.descricao ?? null,
     tarefaSolicitadaPrazo: instanciaSolicitada.prazoFim
       ? Timestamp.fromDate(instanciaSolicitada.prazoFim)
+      : null,
+    tarefaSolicitadaData: instanciaSolicitada.dataPrevista
+      ? Timestamp.fromDate(instanciaSolicitada.dataPrevista)
       : null,
     status: 'pendente' as StatusTroca,
     cicloFim: cicloFim ? Timestamp.fromDate(cicloFim) : null,
@@ -278,6 +379,7 @@ export async function aceitarTroca(trocaId: string, uidDestinatario: string): Pr
     transaction.update(solicitadaRef, {
       usuarioId: troca.proponenteId,
       usuarioNome: troca.proponenteNome,
+      ultimaTrocaId: trocaId,
     });
     transaction.update(trocaRef, {
       status: 'aceita' as StatusTroca,

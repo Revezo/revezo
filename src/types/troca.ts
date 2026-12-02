@@ -5,7 +5,8 @@
  * dos moradores envolvidos em todas as etapas.
  */
 
-export type StatusTroca = 'pendente' | 'aceita' | 'recusada';
+/** 'cancelada': uma das tarefas foi finalizada antes de alguém responder. */
+export type StatusTroca = 'pendente' | 'aceita' | 'recusada' | 'cancelada';
 
 export interface PropostaTroca {
   id: string;
@@ -20,11 +21,15 @@ export interface PropostaTroca {
   tarefaOrigemPeso: number;
   tarefaOrigemDescricao?: string;
   tarefaOrigemPrazo: Date | null;
+  /** Dia em que a tarefa oferecida deve ser feita. Ausente nas propostas antigas. */
+  tarefaOrigemData: Date | null;
   instanciaSolicitadaId: string;
   tarefaSolicitadaNome: string;
   tarefaSolicitadaPeso: number;
   tarefaSolicitadaDescricao?: string;
   tarefaSolicitadaPrazo: Date | null;
+  /** Dia em que a tarefa pedida deve ser feita. Ausente nas propostas antigas. */
+  tarefaSolicitadaData: Date | null;
   status: StatusTroca;
   motivoRecusa?: string;
   cicloFim: Date | null;

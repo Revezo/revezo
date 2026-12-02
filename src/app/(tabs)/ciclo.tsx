@@ -4,12 +4,13 @@
  * Visual fiel ao design do Revezo.
  */
 
+import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,35 +24,43 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   atualizarStatusCiclos,
-  buscarCicloAtivo,
-  buscarCiclosDoMes,
-  buscarInstanciasDoCiclo,
   calcularResumoCiclo,
-  rodarMotorRotacao,
+  garantirSemanaAtual,
+  observarInstanciasDoCiclo,
+  ultimoDiaDoCiclo,
 } from '@/services/ciclos';
-import { listarTarefas } from '@/services/tarefas';
-import { InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
+import { estaAtrasada, venceNoDiaPrevisto } from '@/services/painel';
+import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
+import { DIAS_SEMANA } from '@/types/tarefa';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function formatarHorarioExecucao(instancia: InstanciaTarefa): string {
-  if (instancia.prazoFim) {
-    const d = new Date(instancia.prazoFim);
-    const dia = String(d.getDate()).padStart(2, '0');
-    const mes = String(d.getMonth() + 1).padStart(2, '0');
-    return `Até ${dia}/${mes}, entre 18h - 22h`;
-  }
-  return 'Hoje, entre 18h - 22h';
+function diaMes(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function verificarSeAtrasada(instancia: InstanciaTarefa): boolean {
-  if (instancia.status === 'atrasada') return true;
-  if (instancia.status === 'pendente' && instancia.prazoFim) {
-    return new Date() > new Date(instancia.prazoFim);
+/** Ex.: "Qua. 03/12" (vence no próprio dia) ou "Qua. 03/12 · até 05/12" (com dias a mais). */
+function formatarHorarioExecucao(instancia: InstanciaTarefa): string {
+  const partes: string[] = [];
+  if (instancia.dataPrevista) {
+    partes.push(`${DIAS_SEMANA[instancia.dataPrevista.getDay()]}. ${diaMes(instancia.dataPrevista)}`);
   }
-  return false;
+  if (instancia.prazoFim && !venceNoDiaPrevisto(instancia)) partes.push(`até ${diaMes(instancia.prazoFim)}`);
+  return partes.join(' · ') || 'Nesta semana';
+}
+
+/** Ex.: "Semana de 01/12 a 07/12". */
+function formatarPeriodo(semana: Ciclo): string {
+  return `Semana de ${diaMes(semana.inicioCiclo)} a ${diaMes(ultimoDiaDoCiclo(semana))}`;
+}
+
+/** Ordem da lista: por dia, e no mesmo dia as mais pesadas primeiro. */
+function porDiaEPeso(a: InstanciaTarefa, b: InstanciaTarefa): number {
+  const diaA = a.dataPrevista?.getTime() ?? 0;
+  const diaB = b.dataPrevista?.getTime() ?? 0;
+  return diaA - diaB || b.tarefaPeso - a.tarefaPeso;
 }
 
 // ---------------------------------------------------------------------------
@@ -70,7 +79,7 @@ function StatusBadgePill({ status, atrasada }: { status: StatusInstancia; atrasa
   if (atrasada || status === 'atrasada') {
     return (
       <View style={[styles.badgeBase, styles.badgeAtrasado]}>
-        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Pendente</Text>
+        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasada</Text>
       </View>
     );
   }
@@ -93,7 +102,8 @@ function TarefaCardItem({
   instancia: InstanciaTarefa;
   ehUsuarioLogado: boolean;
 }) {
-  const atrasada = verificarSeAtrasada(instancia);
+  // Mesma regra da Home e dos detalhes: pendente com o prazo vencido
+  const atrasada = estaAtrasada(instancia);
   const fotosNecessarias = 3;
   const fotosConcluidas = instancia.fotos?.length ?? 0;
   const horarioTexto = formatarHorarioExecucao(instancia);
@@ -163,64 +173,86 @@ function TarefaCardItem({
 export default function CiclosScreen() {
   const insets = useSafeAreaInsets();
 
-  const { usuario, perfil } = useSessao();
+  const { usuario, perfil, carregando: carregandoSessao } = useSessao();
   const [recarregando, setRecarregando] = useState(false);
 
-  const [instancias, setInstancias] = useState<InstanciaTarefa[]>([]);
-  // Só na primeira visita a lista ainda não chegou; nas próximas a tela já está montada com os dados
-  const [instanciasCarregadas, setInstanciasCarregadas] = useState(false);
+  const moradiaId = perfil?.moradiaId;
+  // Guardam de qual moradia/semana o dado veio, para não mostrar o de outra após trocar
+  const [semanaMarcada, setSemanaMarcada] = useState<{ chave: string; ciclo: Ciclo | null } | null>(null);
+  const [instanciasMarcadas, setInstanciasMarcadas] = useState<{
+    chave: string;
+    lista: InstanciaTarefa[];
+  } | null>(null);
 
-  const carregarDados = useCallback(async () => {
-    if (!perfil) return;
+  const carregarSemana = useCallback(async () => {
+    if (!moradiaId) return;
     try {
-      await atualizarStatusCiclos(perfil.moradiaId);
-
-      let ativo = await buscarCicloAtivo(perfil.moradiaId);
-
-      // Se ainda não existir nenhum ciclo ativo, tenta gerar automaticamente
-      if (!ativo) {
-        const ciclosExistentes = await buscarCiclosDoMes(perfil.moradiaId);
-        if (ciclosExistentes.length === 0) {
-          const tarefasCadastradas = await listarTarefas(perfil.moradiaId);
-          if (tarefasCadastradas.length > 0) {
-            await rodarMotorRotacao(perfil.moradiaId, tarefasCadastradas);
-            ativo = await buscarCicloAtivo(perfil.moradiaId);
-          }
-        } else {
-          // Usa o primeiro ciclo disponível se nenhum estiver explicitamente com status ativo
-          ativo = ciclosExistentes[0];
-        }
-      }
-
-
-      if (ativo) {
-        const lista = await buscarInstanciasDoCiclo(ativo.id);
-        setInstancias(lista);
-      } else {
-        setInstancias([]);
-      }
+      // Gera o sorteio da semana se ainda não existir (qualquer morador pode)
+      const ciclo = await garantirSemanaAtual(moradiaId);
+      setSemanaMarcada({ chave: moradiaId, ciclo });
+      atualizarStatusCiclos(moradiaId).catch(() => {
+        // Só mantém o status gravado em dia; a tela já usa as datas
+      });
     } catch (e) {
       console.warn('Erro ao carregar dados do ciclo:', e);
-    } finally {
-      setInstanciasCarregadas(true);
+      // Sai do carregando mesmo com erro (mantém a semana que já estava na tela)
+      setSemanaMarcada((atual) => (atual?.chave === moradiaId ? atual : { chave: moradiaId, ciclo: null }));
     }
-  }, [perfil]);
+  }, [moradiaId]);
 
   useFocusEffect(
     useCallback(() => {
-      carregarDados();
-    }, [carregarDados]),
+      carregarSemana();
+    }, [carregarSemana]),
   );
+
+  const semana = semanaMarcada && semanaMarcada.chave === moradiaId ? semanaMarcada.ciclo : null;
+  const semanaId = semana?.id;
+
+  // Tarefas da semana de todos os moradores, em tempo real
+  useEffect(() => {
+    if (!moradiaId || !semanaId) return;
+    return observarInstanciasDoCiclo(
+      moradiaId,
+      semanaId,
+      (lista) => setInstanciasMarcadas({ chave: semanaId, lista }),
+      (erro) => console.warn('Erro ao acompanhar as tarefas do ciclo:', erro),
+    );
+  }, [moradiaId, semanaId]);
+
+  // Quando a semana termina com a tela aberta, gera e mostra a próxima
+  useEffect(() => {
+    if (!semana) return;
+    const falta = semana.fimCiclo.getTime() - Date.now() + 1000;
+    const id = setTimeout(() => carregarSemana(), Math.min(Math.max(falta, 0), 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [semana, carregarSemana]);
+
+  const instancias = semana && instanciasMarcadas?.chave === semana.id ? instanciasMarcadas.lista : [];
+  // Só na primeira visita a lista ainda não chegou; nas próximas a tela já está montada com os dados
+  const instanciasCarregadas =
+    semanaMarcada?.chave === moradiaId && (!semana || instanciasMarcadas?.chave === semana.id);
 
   const handleRefresh = async () => {
     setRecarregando(true);
-    await carregarDados();
+    await carregarSemana();
     setRecarregando(false);
   };
 
-  const resumo = useMemo(() => calcularResumoCiclo(instancias), [instancias]);
+  const resumo = calcularResumoCiclo(instancias);
 
+  if (carregandoSessao) return <View style={styles.container} />;
   if (!usuario) return <Redirect href="/login" />;
+  if (!perfil) {
+    return (
+      <AbaSemMoradia
+        titulo="Ciclos"
+        icone="calendar"
+        mensagem="Entre em uma moradia para ver o ciclo"
+        descricao="Aqui ficam as tarefas da semana de todos os moradores e o andamento de cada uma."
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -257,8 +289,8 @@ export default function CiclosScreen() {
             onPress={() =>
               Alert.alert(
                 'Sobre os Ciclos',
-                'O Revezo divide o mês em 4 ciclos semanais. Cada morador recebe tarefas ' + 
-                'equilibradas pelo peso de dificuldade.',
+                'Toda semana o Revezo sorteia as tarefas entre os moradores. Quem recebeu menos ' +
+                'peso nas últimas 4 semanas recebe primeiro, para a carga ficar equilibrada.',
               )
             }
             accessibilityLabel="Ajuda"
@@ -278,6 +310,7 @@ export default function CiclosScreen() {
 
         {/* Card de Progresso do Ciclo */}
         <View style={styles.progressCard}>
+          {semana && <Text style={styles.progressPeriodo}>{formatarPeriodo(semana)}</Text>}
           <Text style={styles.progressTitle}>
             {resumo.concluidas} de {resumo.total} tarefas concluídas
           </Text>
@@ -308,14 +341,14 @@ export default function CiclosScreen() {
           <ActivityIndicator color={colors.primary} style={styles.listaCarregando} />
         ) : instancias.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Nenhuma tarefa neste ciclo</Text>
+            <Text style={styles.emptyTitle}>Nenhuma tarefa nesta semana</Text>
             <Text style={styles.emptySubtitle}>
-              Assim que o administrador cadastrar tarefas, o motor de rotação criará a lista
-              semanal automaticamente.
+              Assim que houver tarefas cadastradas e moradores no sorteio, as tarefas da semana
+              são sorteadas automaticamente.
             </Text>
           </View>
         ) : (
-          instancias.map((instancia) => (
+          [...instancias].sort(porDiaEPeso).map((instancia) => (
             <TarefaCardItem
               key={instancia.id}
               instancia={instancia}
@@ -396,6 +429,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
     marginBottom: 24,
+  },
+  progressPeriodo: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 12,
+    color: colors.textMuted,
+    marginBottom: 4,
   },
   progressTitle: {
     fontFamily: 'Sora-Bold',

@@ -30,7 +30,7 @@ export interface DadosNovaTarefa {
   nome: string;
   frequencia: Frequencia;
   pesoDificuldade: number;
-  /** Opcional: prazo, em dias, para concluir a tarefa depois de sorteada. */
+  /** Opcional: dias a mais, depois do dia da tarefa, para concluí-la. Sem ele, vence no fim do próprio dia. */
   prazoConclusaoDias: number | null;
   /** Opcional: horas mínimas entre o sorteio e a execução da tarefa. */
   janelaAntecedenciaHoras: number | null;
@@ -55,6 +55,12 @@ export const NOME_MINIMO = 3;
 export const NOME_MAXIMO = 80;
 export const PRAZO_MAXIMO_DIAS = 365;
 export const JANELA_MAXIMA_HORAS = 720;
+export const DESCRICAO_MAXIMO = 300;
+
+/** Mostrada nos detalhes quando a tarefa não tem descrição própria. */
+export const DESCRICAO_PADRAO =
+  'Executar todas as atividades relacionadas a esta tarefa com zelo, ' +
+  'garantindo o bom convívio e a organização da moradia.';
 
 export const ROTULOS_PESO: Record<number, string> = {
   1: 'Muito leve',
@@ -66,9 +72,32 @@ export const ROTULOS_PESO: Record<number, string> = {
 
 export const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-/** O sorteio semanal acontece toda segunda-feira às 8h. */
-export const DIA_DO_SORTEIO = 1;
+/** Dia em que a semana da moradia começa (e o sorteio acontece). O admin escolhe. */
+export type DiaInicioSemana = 'domingo' | 'segunda';
+export const DIA_INICIO_PADRAO: DiaInicioSemana = 'segunda';
+
+/** Horário do sorteio semanal, no dia de início da semana. */
 export const HORA_DO_SORTEIO = 8;
+
+/** 0 = domingo, 1 = segunda (como em Date.getDay()). */
+export function numeroDoDiaDeInicio(dia: DiaInicioSemana): number {
+  return dia === 'domingo' ? 0 : 1;
+}
+
+/** Aceita o valor gravado na moradia; qualquer outra coisa vira o padrão. */
+export function lerDiaInicioSemana(valor: unknown): DiaInicioSemana {
+  return valor === 'domingo' || valor === 'segunda' ? valor : DIA_INICIO_PADRAO;
+}
+
+/** Início (dia escolhido, às 8h) da semana que contém a data de referência. */
+export function inicioDaSemana(referencia: Date, dia: DiaInicioSemana = DIA_INICIO_PADRAO): Date {
+  const inicio = new Date(referencia);
+  inicio.setHours(HORA_DO_SORTEIO, 0, 0, 0);
+  const recuo = (inicio.getDay() - numeroDoDiaDeInicio(dia) + 7) % 7;
+  inicio.setDate(inicio.getDate() - recuo);
+  if (inicio > referencia) inicio.setDate(inicio.getDate() - 7);
+  return inicio;
+}
 
 export function paraInteiro(texto: string): number {
   const numero = parseInt(String(texto).replace(/[^0-9]/g, ''), 10);
@@ -76,17 +105,13 @@ export function paraInteiro(texto: string): number {
 }
 
 /** Primeiro sorteio semanal que acontece depois da data de referência. */
-export function proximoSorteio(referencia: Date = new Date()): Date {
-  const data = new Date(referencia);
-  data.setHours(HORA_DO_SORTEIO, 0, 0, 0);
-
-  let tentativas = 0;
-  while ((data <= referencia || data.getDay() !== DIA_DO_SORTEIO) && tentativas < 10) {
-    data.setDate(data.getDate() + 1);
-    data.setHours(HORA_DO_SORTEIO, 0, 0, 0);
-    tentativas += 1;
-  }
-  return data;
+export function proximoSorteio(
+  referencia: Date = new Date(),
+  dia: DiaInicioSemana = DIA_INICIO_PADRAO,
+): Date {
+  const proximo = inicioDaSemana(referencia, dia);
+  proximo.setDate(proximo.getDate() + 7);
+  return proximo;
 }
 
 /**
@@ -97,10 +122,38 @@ export function proximoSorteio(referencia: Date = new Date()): Date {
 export function proximoSorteioElegivel(
   janelaAntecedenciaHoras: number | null,
   agora: Date = new Date(),
+  dia: DiaInicioSemana = DIA_INICIO_PADRAO,
 ): Date {
   const horas = janelaAntecedenciaHoras ?? 0;
   const limite = new Date(agora.getTime() + horas * 60 * 60 * 1000);
-  return proximoSorteio(limite);
+  // O sorteio que acontece exatamente no limite ainda vale
+  return proximoSorteio(new Date(limite.getTime() - 1), dia);
+}
+
+const NOMES_DOS_DIAS = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+];
+
+/** Ex.: "Segunda-feira, às 08h" (ou "08h30" quando há minutos). */
+export function descreverDiaDoSorteio(sorteio: Date): string {
+  const hora = String(sorteio.getHours()).padStart(2, '0');
+  const min = String(sorteio.getMinutes()).padStart(2, '0');
+  return `${NOMES_DOS_DIAS[sorteio.getDay()]}, às ${hora}h${min !== '00' ? min : ''}`;
+}
+
+const DIAS_CURTOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** Para usar no meio de uma frase. Ex.: "segunda, às 8h" (ou "8h30" quando há minutos). */
+export function descreverSorteioNaFrase(sorteio: Date): string {
+  const min = sorteio.getMinutes();
+  const hora = `${sorteio.getHours()}h${min ? String(min).padStart(2, '0') : ''}`;
+  return `${DIAS_CURTOS[sorteio.getDay()]}, às ${hora}`;
 }
 
 export function descreverFrequencia(frequencia: Frequencia): string {
@@ -123,8 +176,8 @@ export function descreverFrequencia(frequencia: Frequencia): string {
 }
 
 export function descreverPrazo(dias: number | null): string {
-  if (dias === null) return 'Sem prazo definido';
-  return dias === 1 ? 'Concluir em 1 dia' : `Concluir em ${dias} dias`;
+  if (dias === null) return 'Vence no fim do dia da tarefa';
+  return dias === 1 ? '1 dia a mais para concluir' : `${dias} dias a mais para concluir`;
 }
 
 export function descreverJanela(horas: number | null): string {
@@ -134,8 +187,8 @@ export function descreverJanela(horas: number | null): string {
 
 export function formatarDataHora(data: Date): string {
   const p = (valor: number) => String(valor).padStart(2, '0');
-  return `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()} às 
-  ${p(data.getHours())}:${p(data.getMinutes())}`;
+  const dia = `${p(data.getDate())}/${p(data.getMonth() + 1)}/${data.getFullYear()}`;
+  return `${dia} às ${p(data.getHours())}:${p(data.getMinutes())}`;
 }
 
 /** Retorna a lista de erros dos dados de entrada. Lista vazia = dados válidos. */
@@ -148,6 +201,10 @@ export function validarDadosTarefa(dados: DadosNovaTarefa): string[] {
   }
   if (nome.length > NOME_MAXIMO) {
     erros.push(`O nome da tarefa pode ter no máximo ${NOME_MAXIMO} caracteres.`);
+  }
+
+  if ((dados.descricao?.trim().length ?? 0) > DESCRICAO_MAXIMO) {
+    erros.push(`A descrição pode ter no máximo ${DESCRICAO_MAXIMO} caracteres.`);
   }
 
   const peso = dados.pesoDificuldade;

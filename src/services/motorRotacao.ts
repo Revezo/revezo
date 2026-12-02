@@ -1,231 +1,220 @@
 /**
- * Motor de Rotação de Tarefas — lógica pura (sem Firebase).
+ * Motor do sorteio semanal — lógica pura (sem Firebase), para dar para testar sozinha.
  *
- * Responsabilidades:
- *  1. Calcular os 4 intervalos de ciclo do mês.
- *  2. Expandir cada tarefa em N instâncias (conforme frequência).
- *  3. Distribuir instâncias nos ciclos.
- *  4. Atribuir tarefas aos moradores equilibrando a carga por peso (greedy).
- *
- * Este módulo é 100% puro — não faz chamadas de rede nem acessa Firebase —
- * para facilitar testes unitários independentes.
+ *  1. Expande cada tarefa nas ocorrências da semana (conforme a frequência).
+ *  2. Calcula a carga de cada morador nas últimas 4 semanas (janela móvel).
+ *  3. Distribui as ocorrências, da mais pesada para a mais leve, sempre para quem
+ *     está com a menor carga naquele momento.
  */
 
-import { AtribuicaoCiclo, MembroParaSorteio, ResultadoMotor } from '../types/ciclo';
+import { MembroParaSorteio } from '../types/ciclo';
 import { Tarefa } from '../types/tarefa';
 
+/** Tamanho da janela móvel usada para equilibrar a carga. */
+export const SEMANAS_NA_JANELA = 4;
+
 // ---------------------------------------------------------------------------
-// Auxiliares de data
+// Ocorrências da semana
 // ---------------------------------------------------------------------------
 
-/** Retorna os 4 intervalos [inicio, fim] das semanas do mês. */
-export function calcularCiclosDoMes(ano: number, mes: number): { inicio: Date; fim: Date }[] {
-  const totalDias = new Date(ano, mes + 1, 0).getDate();
-
-  // Dividimos o mês em 4 fatias o mais uniformes possível.
-  // Fatia base = floor(totalDias / 4); os dias restantes são distribuídos nas primeiras fatias.
-  const baseDias = Math.floor(totalDias / 4);
-  const extras = totalDias % 4; // 0, 1, 2 ou 3
-
-  const ciclos: { inicio: Date; fim: Date }[] = [];
-  let diaAtual = 1;
-
-  for (let i = 0; i < 4; i++) {
-    const duracao = baseDias + (i < extras ? 1 : 0);
-    const inicio = new Date(ano, mes, diaAtual, 0, 0, 0, 0);
-    const fim = new Date(ano, mes, diaAtual + duracao - 1, 23, 59, 59, 999);
-    ciclos.push({ inicio, fim });
-    diaAtual += duracao;
-  }
-
-  return ciclos;
+export interface Ocorrencia {
+  tarefaId: string;
+  tarefaNome: string;
+  tarefaPeso: number;
+  /** Dia em que a tarefa deve ser feita (00:00). */
+  dataPrevista: Date;
+  /** Fim do dia previsto (ou do último dia do prazo da tarefa); passou disso, está atrasada. */
+  prazoFim: Date;
+  descricao?: string;
 }
 
-// ---------------------------------------------------------------------------
-// Expansão de frequências
-// ---------------------------------------------------------------------------
+export function fimDoDia(dia: Date): Date {
+  return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), 23, 59, 59, 999);
+}
 
-/**
- * Dado uma tarefa, retorna quantas instâncias ela gera em cada ciclo.
- * Index 0 = ciclo 1, index 3 = ciclo 4.
- */
-function instanciasPorCiclo(tarefa: Tarefa): number[] {
-  switch (tarefa.frequencia.tipo) {
-    case 'mensal':
-      // Uma única instância no ciclo 1 (ou distribuída aleatoriamente)
-      return [1, 0, 0, 0];
+function ultimoDiaDoMes(dia: Date): number {
+  return new Date(dia.getFullYear(), dia.getMonth() + 1, 0).getDate();
+}
 
-    case 'semanal': {
-      // Uma instância por semana (ciclo) independente de quantos dias específicos foram escolhidos.
-      // O objetivo é que a tarefa apareça uma vez por ciclo.
-      return [1, 1, 1, 1];
+/** Quantas vezes a tarefa acontece neste dia. */
+function vezesNoDia(tarefa: Tarefa, dia: Date): number {
+  const { frequencia } = tarefa;
+  switch (frequencia.tipo) {
+    case 'diaria':
+      return Math.max(1, frequencia.parametros.vezesPorDia);
+    case 'semanal':
+      return frequencia.parametros.diasSemana.includes(dia.getDay()) ? 1 : 0;
+    case 'mensal': {
+      // Dia 31 num mês de 30 dias cai no último dia do mês
+      const alvo = Math.min(frequencia.parametros.diaDoMes, ultimoDiaDoMes(dia));
+      return dia.getDate() === alvo ? 1 : 0;
     }
-
-    case 'diaria': {
-      // Vezes por dia × 7 dias ÷ 4 ciclos ≈ vezesPorDia * 1.75 por ciclo.
-      // Simplificado: vezesPorDia instâncias por ciclo (mínimo 1 por ciclo).
-      const v = tarefa.frequencia.parametros.vezesPorDia;
-      return [v, v, v, v];
-    }
-
     default:
-      return [0, 0, 0, 0];
+      return 0;
   }
 }
 
-// ---------------------------------------------------------------------------
-// Algoritmo de distribuição greedy por peso
-// ---------------------------------------------------------------------------
-
-interface CargaMorador {
-  uid: string;
-  nome: string;
-  cargaTotal: number;
+export interface OpcoesOcorrencias {
+  inicio: Date;
+  fim: Date;
+  /**
+   * Momento que conta como "o sorteio" para a janela de antecedência das tarefas.
+   * Na semana normal é o início dela; na primeira semana da moradia, a hora em que foi gerada.
+   */
+  momentoDoSorteio: Date;
+  /** Não cria ocorrências de dias que já terminaram (primeira semana gerada no meio). */
+  pularDiasPassados?: boolean;
+  agora?: Date;
 }
 
-/**
- * Dado um array de tarefas para um ciclo e uma lista de moradores,
- * retorna as atribuições equilibradas por peso (greedy: menor carga primeiro).
- */
-function distribuirEntreMoradores(
-  tarefas: { tarefaId: string; tarefaNome: string; tarefaPeso: number; prazoFim: Date | null }[],
-  membros: MembroParaSorteio[],
-): { tarefaId: string; tarefaNome: string; tarefaPeso: number; prazoFim: Date | 
-  null; usuarioId: string; usuarioNome: string }[] {
-  if (membros.length === 0 || tarefas.length === 0) return [];
-
-  // Inicializa carga de cada morador
-  const cargas: CargaMorador[] = membros.map((m) => ({
-    uid: m.uid,
-    nome: m.nome,
-    cargaTotal: 0,
-  }));
-
-  // Ordena tarefas por peso decrescente (as mais pesadas primeiro)
-  // Isso melhora o equilíbrio no algoritmo greedy.
-  const tarefasOrdenadas = [...tarefas].sort((a, b) => b.tarefaPeso - a.tarefaPeso);
-
-  return tarefasOrdenadas.map((t) => {
-    // Embaralha ligeiramente para evitar que o mesmo morador sempre receba tarefas
-    // quando há empate de carga (pequena aleatoriedade)
-    cargas.sort((a, b) => {
-      const diff = a.cargaTotal - b.cargaTotal;
-      // Em caso de empate, aleatoriza
-      return diff !== 0 ? diff : Math.random() - 0.5;
-    });
-
-    const escolhido = cargas[0];
-    escolhido.cargaTotal += t.tarefaPeso;
-
-    return {
-      tarefaId: t.tarefaId,
-      tarefaNome: t.tarefaNome,
-      tarefaPeso: t.tarefaPeso,
-      prazoFim: t.prazoFim,
-      usuarioId: escolhido.uid,
-      usuarioNome: escolhido.nome,
-    };
-  });
+/** A tarefa entra neste sorteio? Respeita a janela mínima de antecedência desde o cadastro. */
+export function tarefaElegivel(tarefa: Tarefa, momentoDoSorteio: Date): boolean {
+  if (!tarefa.ativa || !tarefa.disponivelParaSorteio) return false;
+  if (!tarefa.criadaEm) return true;
+  const horas = tarefa.janelaAntecedenciaHoras ?? 0;
+  return tarefa.criadaEm.getTime() + horas * 60 * 60 * 1000 <= momentoDoSorteio.getTime();
 }
 
-// ---------------------------------------------------------------------------
-// Função principal: rodar o motor de rotação
-// ---------------------------------------------------------------------------
+/** Todas as ocorrências das tarefas nos dias da semana [inicio, fim). */
+export function gerarOcorrencias(tarefas: Tarefa[], opcoes: OpcoesOcorrencias): Ocorrencia[] {
+  const { inicio, fim, momentoDoSorteio, pularDiasPassados = false, agora = new Date() } = opcoes;
+  const elegiveis = tarefas.filter((t) => tarefaElegivel(t, momentoDoSorteio));
+  const ocorrencias: Ocorrencia[] = [];
+  // A semana acaba às 8h do dia de início da seguinte: esse dia já é da próxima semana
+  const primeiroDiaDaProxima = new Date(fim.getFullYear(), fim.getMonth(), fim.getDate());
+  // Nenhum prazo passa do último dia da semana
+  const fimDoUltimoDia = fimDoDia(
+    new Date(primeiroDiaDaProxima.getFullYear(), primeiroDiaDaProxima.getMonth(), primeiroDiaDaProxima.getDate() - 1),
+  );
 
-export interface OpcoesSorteio {
-  /** Se informado, os ciclos com índice < cicloPularAte serão ignorados (já publicados). */
-  cicloPularAte?: number; // 0-based index
-}
+  for (
+    let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
+    dia < primeiroDiaDaProxima;
+    dia = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() + 1)
+  ) {
+    if (pularDiasPassados && fimDoDia(dia) < agora) continue;
 
-/**
- * Executa o motor de rotação completo para um mês.
- *
- * @param tarefas      Lista de tarefas ativas da moradia.
- * @param membros      Lista de moradores participantes do sorteio.
- * @param ano          Ano do mês a sortear.
- * @param mes          Mês (0–11) a sortear.
- * @param opcoes       Opções como pular ciclos já publicados.
- */
-export function executarMotorRotacao(
-  tarefas: Tarefa[],
-  membros: MembroParaSorteio[],
-  ano: number,
-  mes: number,
-  opcoes: OpcoesSorteio = {},
-): ResultadoMotor {
-  const { cicloPularAte = 0 } = opcoes;
-  const intervalos = calcularCiclosDoMes(ano, mes);
-
-  // Filtra apenas tarefas ativas e disponíveis para sorteio
-  const tarefasAtivas = tarefas.filter((t) => t.ativa && t.disponivelParaSorteio);
-
-  const ciclosResultado: AtribuicaoCiclo[] = intervalos.map((intervalo, idx) => {
-    const numeroCiclo = idx + 1; // 1-based
-
-    // Se este ciclo já foi publicado, retorna vazio (será preenchido com dados existentes)
-    if (idx < cicloPularAte) {
-      return {
-        numeroCiclo,
-        inicioCiclo: intervalo.inicio,
-        fimCiclo: intervalo.fim,
-        atribuicoes: [], // será ignorado / não regravado
-      };
-    }
-
-    // Monta a lista de instâncias para este ciclo
-    const instanciasNesteCiclo: {
-      tarefaId: string;
-      tarefaNome: string;
-      tarefaPeso: number;
-      prazoFim: Date | null;
-    }[] = [];
-
-    for (const tarefa of tarefasAtivas) {
-      const quantidades = instanciasPorCiclo(tarefa);
-      const qtd = quantidades[idx];
-
-      for (let i = 0; i < qtd; i++) {
-        let prazoFim: Date | null = null;
-        if (tarefa.prazoConclusaoDias !== null) {
-          prazoFim = new Date(intervalo.inicio);
-          prazoFim.setDate(prazoFim.getDate() + tarefa.prazoConclusaoDias);
-        }
-
-        instanciasNesteCiclo.push({
+    for (const tarefa of elegiveis) {
+      const vezes = vezesNoDia(tarefa, dia);
+      for (let i = 0; i < vezes; i++) {
+        // A tarefa é do dia dela: vence no fim desse dia. Com prazo próprio, ganha esses
+        // dias a mais, sem passar do último dia da semana
+        const diasAMais = tarefa.prazoConclusaoDias ?? 0;
+        const limite = fimDoDia(new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() + diasAMais));
+        const prazoFim = limite < fimDoUltimoDia ? limite : fimDoUltimoDia;
+        ocorrencias.push({
           tarefaId: tarefa.id,
           tarefaNome: tarefa.nome,
           tarefaPeso: tarefa.pesoDificuldade,
+          dataPrevista: new Date(dia),
           prazoFim,
+          descricao: tarefa.descricao,
         });
       }
     }
+  }
 
-    const atribuicoes = distribuirEntreMoradores(instanciasNesteCiclo, membros);
+  return ocorrencias;
+}
 
-    return {
-      numeroCiclo,
-      inicioCiclo: intervalo.inicio,
-      fimCiclo: intervalo.fim,
-      atribuicoes,
-    };
-  });
-
-  return { mes, ano, ciclos: ciclosResultado };
+/**
+ * Ocorrências de uma tarefa recém-cadastrada nos dias que ainda faltam da semana em
+ * andamento (de hoje em diante), para ela entrar já nesta semana. Com antecedência
+ * mínima, só ficam os dias que terminam depois desse tempo.
+ */
+export function ocorrenciasNoRestoDaSemana(
+  tarefa: Tarefa,
+  inicio: Date,
+  fim: Date,
+  agora: Date = new Date(),
+): Ocorrencia[] {
+  // A antecedência é conferida aqui, dia a dia, e não pela data de cadastro
+  const semAntecedencia: Tarefa = {
+    ...tarefa,
+    ativa: true,
+    disponivelParaSorteio: true,
+    criadaEm: null,
+    janelaAntecedenciaHoras: null,
+  };
+  const limite = agora.getTime() + (tarefa.janelaAntecedenciaHoras ?? 0) * 60 * 60 * 1000;
+  return gerarOcorrencias([semAntecedencia], {
+    inicio,
+    fim,
+    momentoDoSorteio: agora,
+    pularDiasPassados: true,
+    agora,
+  }).filter((o) => fimDoDia(o.dataPrevista).getTime() >= limite);
 }
 
 // ---------------------------------------------------------------------------
-// Utilitário: qual ciclo está ativo agora?
+// Carga na janela móvel
 // ---------------------------------------------------------------------------
 
+export interface SemanaAnterior {
+  /** Quem participou do sorteio dessa semana. `null` nos ciclos antigos: vale quem recebeu tarefa. */
+  participantes: string[] | null;
+  /** Peso atribuído a cada morador nessa semana (já considerando as trocas). */
+  cargas: Record<string, number>;
+}
+
 /**
- * Retorna o índice (0-based) do ciclo ativo no mês/ano informado,
- * ou -1 se nenhum ciclo estiver ativo.
+ * Soma o peso atribuído a cada morador nas semanas da janela.
+ * Nas semanas em que um morador não participava (acabou de entrar ou estava fora do
+ * sorteio), conta para ele a média dos participantes daquela semana, para ele não
+ * receber quase tudo logo na primeira semana.
  */
-export function cicloAtivoIndex(
-  ano: number,
-  mes: number,
-  agora: Date = new Date(),
-): number {
-  const ciclos = calcularCiclosDoMes(ano, mes);
-  return ciclos.findIndex((c) => agora >= c.inicio && agora <= c.fim);
+export function calcularCargaNaJanela(
+  membros: string[],
+  semanas: SemanaAnterior[],
+): Record<string, number> {
+  const carga: Record<string, number> = Object.fromEntries(membros.map((uid) => [uid, 0]));
+
+  for (const semana of semanas) {
+    const participantes = semana.participantes ?? Object.keys(semana.cargas);
+    if (participantes.length === 0) continue;
+    const total = participantes.reduce((soma, uid) => soma + (semana.cargas[uid] ?? 0), 0);
+    const media = total / participantes.length;
+
+    for (const uid of membros) {
+      carga[uid] += participantes.includes(uid) ? (semana.cargas[uid] ?? 0) : media;
+    }
+  }
+
+  return carga;
+}
+
+// ---------------------------------------------------------------------------
+// Distribuição
+// ---------------------------------------------------------------------------
+
+export interface Atribuicao extends Ocorrencia {
+  usuarioId: string;
+  usuarioNome: string;
+}
+
+/**
+ * Distribui as ocorrências: as mais pesadas primeiro, cada uma para quem está com a menor
+ * carga (janela + o que já recebeu nesta semana). Empate é decidido por sorteio.
+ */
+export function distribuirOcorrencias(
+  ocorrencias: Ocorrencia[],
+  membros: MembroParaSorteio[],
+  cargaInicial: Record<string, number>,
+  aleatorio: () => number = Math.random,
+): Atribuicao[] {
+  if (membros.length === 0) return [];
+
+  const carga = new Map(membros.map((m) => [m.uid, cargaInicial[m.uid] ?? 0]));
+  const ordenadas = [...ocorrencias].sort(
+    (a, b) => b.tarefaPeso - a.tarefaPeso || a.dataPrevista.getTime() - b.dataPrevista.getTime(),
+  );
+
+  return ordenadas.map((ocorrencia) => {
+    const menor = Math.min(...membros.map((m) => carga.get(m.uid) ?? 0));
+    // Tolerância para a média fracionária da janela não desempatar por arredondamento
+    const empatados = membros.filter((m) => (carga.get(m.uid) ?? 0) - menor < 1e-9);
+    const escolhido = empatados[Math.floor(aleatorio() * empatados.length)] ?? empatados[0];
+    carga.set(escolhido.uid, (carga.get(escolhido.uid) ?? 0) + ocorrencia.tarefaPeso);
+    return { ...ocorrencia, usuarioId: escolhido.uid, usuarioNome: escolhido.nome };
+  });
 }

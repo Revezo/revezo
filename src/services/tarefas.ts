@@ -3,11 +3,13 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
   query,
   serverTimestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
@@ -18,7 +20,6 @@ import {
   proximoSorteioElegivel,
   validarDadosTarefa,
 } from '../types/tarefa';
-import { rodarMotorRotacao } from './ciclos';
 
 export class PermissaoNegadaError extends Error {
   constructor(mensagem = 'Apenas administradores da moradia podem gerenciar tarefas.') {
@@ -53,11 +54,15 @@ export async function cadastrarTarefa(
   const erros = validarDadosTarefa(dados);
   if (erros.length > 0) throw new DadosInvalidosError(erros);
 
-  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras);
+  // A tarefa entra no primeiro sorteio semanal que respeita a janela de antecedência
+  const sorteio = proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil.inicioSemana);
 
+  const descricao = dados.descricao?.trim();
   const referencia = await addDoc(collection(db, 'tarefas'), {
     moradiaId: perfil.moradiaId,
     nome: dados.nome.trim(),
+    // Sem descrição, os detalhes mostram o texto padrão
+    ...(descricao ? { descricao } : {}),
     frequencia: dados.frequencia,
     pesoDificuldade: dados.pesoDificuldade,
     prazoConclusaoDias: dados.prazoConclusaoDias,
@@ -75,17 +80,33 @@ export async function cadastrarTarefa(
     proximoSorteio: sorteio,
   };
 
-  // Dispara o motor de rotação após cadastrar a tarefa.
-  // Se o ciclo 1 do mês já foi publicado, o motor re-sorteia apenas os ciclos restantes.
-  // Em caso de falha do motor, o cadastro da tarefa não é revertido.
-  try {
-    const todasTarefas = await listarTarefas(perfil.moradiaId);
-    await rodarMotorRotacao(perfil.moradiaId, todasTarefas);
-  } catch (erroMotor) {
-    console.warn('[Motor de Rotação] Falha ao (re)sortear após cadastro:', erroMotor);
-  }
-
   return confirmacao;
+}
+
+export async function atualizarTarefa(
+  perfil: PerfilUsuario | null,
+  id: string,
+  dados: DadosNovaTarefa,
+): Promise<void> {
+  if (!perfil) throw new PermissaoNegadaError('Faça login para editar tarefas.');
+  if (!ehAdministrador(perfil)) throw new PermissaoNegadaError();
+
+  const erros = validarDadosTarefa(dados);
+  if (erros.length > 0) throw new DadosInvalidosError(erros);
+
+  await updateDoc(doc(db, 'tarefas', id), {
+    nome: dados.nome.trim(),
+    // Apagar o texto volta para a descrição padrão
+    descricao: dados.descricao?.trim() || deleteField(),
+    frequencia: dados.frequencia,
+    pesoDificuldade: dados.pesoDificuldade,
+    prazoConclusaoDias: dados.prazoConclusaoDias,
+    janelaAntecedenciaHoras: dados.janelaAntecedenciaHoras,
+    proximoSorteioElegivel: Timestamp.fromDate(
+      proximoSorteioElegivel(dados.janelaAntecedenciaHoras, new Date(), perfil.inicioSemana),
+    ),
+    atualizadaEm: serverTimestamp(),
+  });
 }
 
 export async function listarTarefas(moradiaId: string): Promise<Tarefa[]> {
@@ -93,25 +114,7 @@ export async function listarTarefas(moradiaId: string): Promise<Tarefa[]> {
   const snapshot = await getDocs(consulta);
 
   return snapshot.docs
-    .map((documento) => {
-      const dados = documento.data() as any;
-      return {
-        id: documento.id,
-        moradiaId: dados.moradiaId,
-        nome: dados.nome,
-        frequencia: dados.frequencia,
-        pesoDificuldade: dados.pesoDificuldade ?? 1,
-        prazoConclusaoDias: dados.prazoConclusaoDias ?? null,
-        janelaAntecedenciaHoras: dados.janelaAntecedenciaHoras ?? null,
-        ativa: dados.ativa ?? true,
-        disponivelParaSorteio: dados.disponivelParaSorteio ?? true,
-        proximoSorteioElegivel: dados.proximoSorteioElegivel?.toDate?.() ?? null,
-        criadaPor: dados.criadaPor ?? '',
-        criadaEm: dados.criadaEm?.toDate?.() ?? null,
-        fotos: dados.fotos ?? [],
-        descricao: dados.descricao ?? undefined,
-      } as Tarefa;
-    })
+    .map((documento) => paraTarefa(documento.id, documento.data()))
     // Ordenação no cliente para não exigir índice composto no Firestore.
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
@@ -119,9 +122,13 @@ export async function listarTarefas(moradiaId: string): Promise<Tarefa[]> {
 export async function buscarTarefaPorId(id: string): Promise<Tarefa | null> {
   const snap = await getDoc(doc(db, 'tarefas', id));
   if (!snap.exists()) return null;
-  const dados = snap.data() as any;
+  return paraTarefa(snap.id, snap.data());
+}
+
+/** Converte o documento do Firestore em Tarefa, com os padrões dos campos opcionais. */
+function paraTarefa(id: string, dados: any): Tarefa {
   return {
-    id: snap.id,
+    id,
     moradiaId: dados.moradiaId,
     nome: dados.nome,
     frequencia: dados.frequencia,
@@ -135,20 +142,11 @@ export async function buscarTarefaPorId(id: string): Promise<Tarefa | null> {
     criadaEm: dados.criadaEm?.toDate?.() ?? null,
     fotos: dados.fotos ?? [],
     descricao: dados.descricao ?? undefined,
-  } as Tarefa;
+  };
 }
 
 export async function excluirTarefa(perfil: PerfilUsuario | null, id: string): Promise<void> {
   if (!ehAdministrador(perfil)) throw new PermissaoNegadaError();
+  // As ocorrências já sorteadas na semana atual continuam; a tarefa sai do próximo sorteio
   await deleteDoc(doc(db, 'tarefas', id));
-
-  // Re-sorteio após exclusão: respeita ciclos já publicados.
-  if (perfil) {
-    try {
-      const tarefasRestantes = await listarTarefas(perfil.moradiaId);
-      await rodarMotorRotacao(perfil.moradiaId, tarefasRestantes);
-    } catch (erroMotor) {
-      console.warn('[Motor de Rotação] Falha ao (re)sortear após exclusão:', erroMotor);
-    }
-  }
 }

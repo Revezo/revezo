@@ -19,6 +19,7 @@ export type IconName =
   | 'user'
   | 'users'
   | 'plus'
+  | 'minus'
   | 'close'
   | 'alert'
   | 'logout'
@@ -29,7 +30,15 @@ export type IconName =
   | 'tasks'
   | 'crown'
   | 'camera'
-  | 'arrowLeft';
+  | 'image'
+  | 'arrowLeft'
+  | 'key'
+  | 'globe'
+  | 'lock'
+  | 'mapPin'
+  | 'copy'
+  | 'share'
+  | 'refresh';
 
 export interface IconProps {
   name: IconName;
@@ -330,6 +339,12 @@ export function AppIcon({
           />
         </Svg>
       );
+    case 'minus':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path d="M5 12h14" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+        </Svg>
+      );
     case 'close':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -399,6 +414,95 @@ export function AppIcon({
           />
           <Path
             d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'key':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Circle cx={8} cy={15} r={4} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'globe':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'lock':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x={5} y={11} width={14} height={9} rx={2} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M8 11V8a4 4 0 0 1 8 0v3"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'mapPin':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle cx={12} cy={9.5} r={2.5} stroke={color} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+    case 'copy':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x={9} y={9} width={12} height={12} rx={3} stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="M5 15V6a2 2 0 0 1 2-2h9"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'share':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+    case 'refresh':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
@@ -515,6 +619,20 @@ export function AppIcon({
             strokeLinejoin="round"
           />
           <Circle cx="12" cy="13.5" r="3.5" stroke={color} strokeWidth={strokeWidth} />
+        </Svg>
+      );
+    case 'image':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Rect x="3" y="4" width="18" height="16" rx="3" stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx="9" cy="9.5" r="1.8" stroke={color} strokeWidth={strokeWidth} />
+          <Path
+            d="m21 16-5-5-9 9"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </Svg>
       );
     case 'arrowLeft':

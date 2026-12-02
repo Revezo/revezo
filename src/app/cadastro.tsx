@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { LogoRevezo } from '../components/ui/Logo';
 import { colors, Spacing, typography } from '../constants/theme';
+import { useSessao } from '../contexts/SessaoContext';
 import { auth, db } from '../firebaseConfig';
 
 export default function CadastroScreen() {
@@ -22,6 +23,12 @@ export default function CadastroScreen() {
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [carregando, setCarregando] = useState(false);
+  const { usuario } = useSessao();
+
+  // Conta nova ainda não tem moradia: a Home leva para a escolha de criar ou entrar
+  useEffect(() => {
+    if (usuario) router.replace('/');
+  }, [usuario]);
 
   const criarConta = async () => {
     if (senha !== confirmarSenha) {
@@ -43,10 +50,9 @@ export default function CadastroScreen() {
           { merge: true },
         );
       }
-      router.replace('/');
+      // A navegação acontece quando a sessão chega (efeito acima)
     } catch (erro: any) {
       Alert.alert('Não foi possível criar a conta', erro.message);
-    } finally {
       setCarregando(false);
     }
   };

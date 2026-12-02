@@ -1,9 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, router, useFocusEffect } from 'expo-router';
-import { signOut } from 'firebase/auth';
-import React, { useCallback, useMemo, useState } from 'react';
+import { Redirect, router } from 'expo-router';
+import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,18 +12,27 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { SeletorMoradias } from '@/components/moradias/SeletorMoradias';
+import { HomeSemMoradia } from '@/components/semMoradia/HomeSemMoradia';
+import { primeiroNomeDaConta } from '@/components/semMoradia/nomeDaConta';
+import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
-import { auth } from '@/firebaseConfig';
+import { PainelNotificacoes } from '@/components/home/PainelNotificacoes';
+import { usePainelSemana } from '@/components/home/usePainelSemana';
 import { ehAdministrador } from '@/services/moradia';
-import { excluirTarefa, listarTarefas } from '@/services/tarefas';
-import {
-  DIAS_SEMANA,
-  Tarefa,
-  descreverFrequencia,
-  proximoSorteio,
-} from '@/types/tarefa';
+import { montarNotificacoes, useNotificacoesVistas } from '@/services/notificacoes';
+import { DIAS_DOS_PONTOS, estaAtrasada, saudacao, venceNoDiaPrevisto } from '@/services/painel';
+import { InstanciaTarefa } from '@/types/ciclo';
+import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
+
+/** Fotos de comprovação pedidas para concluir uma tarefa. */
+const FOTOS_NECESSARIAS = 3;
+
+function diaMes(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 const RADIUS = 31;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS; // ~194.78
@@ -34,109 +41,77 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
 
   const { usuario, perfil, carregando } = useSessao();
-  const [tarefas, setTarefas] = useState<Tarefa[]>([]);
-  const [confirmandoId, setConfirmandoId] = useState<string | null>(null);
-  const [excluindoId, setExcluindoId] = useState<string | null>(null);
-  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [recarregando, setRecarregando] = useState(false);
+  const [seletorAberto, setSeletorAberto] = useState(false);
+  const [notificacoesAbertas, setNotificacoesAbertas] = useState(false);
+  // Novas no momento em que a folha abriu: continuam destacadas mesmo depois de marcadas como vistas
+  const [novasAoAbrir, setNovasAoAbrir] = useState<Set<string>>(() => new Set());
 
-  // Controle local de fotos por tarefa
-  const [fotosTarefas] = useState<Record<string, number>>({});
+  const inicioSemana = perfil?.inicioSemana;
+  // Tarefas da semana em tempo real, números do painel e trocas recebidas
+  const {
+    semana,
+    tarefasDaSemana: tarefas,
+    pontos30Dias,
+    ciclosSemAtraso,
+    trocasRecebidas,
+    trocasRespondidas,
+    agora,
+    recarregar,
+  } = usePainelSemana(perfil?.moradiaId, perfil?.uid);
 
-  const atualizarLista = useCallback(async () => {
-    if (!perfil) return;
-    try {
-      const lista = await listarTarefas(perfil.moradiaId);
-      setTarefas(lista);
-    } catch (erro: any) {
-      Alert.alert('Erro ao carregar tarefas', erro.message);
-    }
-  }, [perfil]);
-
-  useFocusEffect(
-    useCallback(() => {
-      atualizarLista();
-    }, [atualizarLista]),
-  );
+  // Notificações do sino: pedidos de troca recebidos, respostas às propostas enviadas e o sorteio
+  const { vistasAte, marcarComoVistas } = useNotificacoesVistas(perfil?.moradiaId, perfil?.uid);
+  const notificacoes = montarNotificacoes(trocasRecebidas, trocasRespondidas, semana, tarefas);
+  // Enquanto lê o que já foi visto, nada conta como novo (o ponto não pisca à toa)
+  const novas = vistasAte === null ? [] : notificacoes.filter((n) => n.data.getTime() > vistasAte);
 
   const handleRefresh = async () => {
     setRecarregando(true);
-    await atualizarLista();
+    await recarregar();
     setRecarregando(false);
   };
 
-  const excluir = async (tarefa: Tarefa) => {
-    setErroExclusao(null);
-    setExcluindoId(tarefa.id);
-    try {
-      await excluirTarefa(perfil, tarefa.id);
-      setConfirmandoId(null);
-      await atualizarLista();
-    } catch (erro: any) {
-      setErroExclusao(erro.message ?? 'Não foi possível excluir a tarefa.');
-    } finally {
-      setExcluindoId(null);
-    }
+  const isTarefaConcluida = (t: InstanciaTarefa) => t.status === 'concluida';
+
+  // Marca tudo o que está na lista como visto (o relógio do servidor pode estar à frente do aparelho)
+  const marcarTudoComoVisto = () =>
+    marcarComoVistas(Math.max(Date.now(), ...notificacoes.map((n) => n.data.getTime())));
+
+  const abrirNotificacoes = () => {
+    setNovasAoAbrir(new Set(novas.map((n) => n.id)));
+    setNotificacoesAbertas(true);
+    marcarTudoComoVisto();
   };
 
-  // Fotos necessárias por tarefa (baseado no peso ou mínimo 1)
-  const getFotosNecessarias = (_t: Tarefa) => 3;
-  const getFotosConcluidas = (t: Tarefa) => t.fotos?.length ?? fotosTarefas[t.id] ?? 0;
-  const isTarefaConcluida = (t: Tarefa) => getFotosConcluidas(t) >= getFotosNecessarias(t);
+  // O que chegou com a folha aberta também já foi visto
+  const fecharNotificacoes = () => {
+    setNotificacoesAbertas(false);
+    marcarTudoComoVisto();
+  };
 
-  // Cálculo de dias restantes para o sorteio
+  // Dias até o próximo sorteio: o fim da semana atual (ou, sem semana, o próximo dia de início)
   const { diasRestantesTexto, sorteioSubtitulo } = useMemo(() => {
-    const sorteio = proximoSorteio();
-    const agora = new Date();
+    const sorteio = semana?.fimCiclo ?? proximoSorteio(agora, inicioSemana);
     const diffMs = sorteio.getTime() - agora.getTime();
     const dias = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     const diasRestantesTexto = dias === 1 ? '1 dia' : `${dias} dias`;
 
-    const DIAS_NOMES = [
-      'Domingo',
-      'Segunda-feira',
-      'Terça-feira',
-      'Quarta-feira',
-      'Quinta-feira',
-      'Sexta-feira',
-      'Sábado',
-    ];
-    const diaNome = DIAS_NOMES[sorteio.getDay()];
-    const hora = String(sorteio.getHours()).padStart(2, '0');
-    const min = String(sorteio.getMinutes()).padStart(2, '0');
-    const sorteioSubtitulo = `${diaNome}, às ${hora}h${min !== '00' ? min : ''}`;
+    const sorteioSubtitulo = descreverDiaDoSorteio(sorteio);
 
     return { diasRestantesTexto, sorteioSubtitulo };
-  }, []);
+  }, [semana, inicioSemana, agora]);
 
-  // Metadados visuais de cada tarefa (ícone e tom de cor)
-  const getMeta = (t: Tarefa) => {
-    const n = t.nome.toLowerCase();
-    if (n.includes('louça') || n.includes('lavar') || n.includes('água') || n.includes('agua')) {
-      return { icon: 'droplet' as const, tone: 'blue' as const };
-    }
-    if (n.includes('lixo') || n.includes('descarte') || n.includes('recicl')) {
-      return { icon: 'trash' as const, tone: 'green' as const };
-    }
-    if (n.includes('banheiro') || n.includes('limp') || n.includes('faxina') ||
-     n.includes('quarto') || n.includes('sala')) {
-      return { icon: 'sparkle' as const, tone: 'violet' as const };
-    }
-    return { icon: 'check' as const, tone: 'blue' as const };
-  };
-
-  // Agrupamento de tarefas por dia
+  // Agrupamento das tarefas pelo dia em que devem ser feitas
   const tarefasPorDia = useMemo(() => {
-    const grupos: Record<string, Tarefa[]> = {};
-    tarefas.forEach((t) => {
-      let diaLabel = 'Neste ciclo';
-      if (t.proximoSorteioElegivel) {
-        const d = new Date(t.proximoSorteioElegivel);
-        const diaSem = DIAS_SEMANA[d.getDay()];
-        const dia = String(d.getDate()).padStart(2, '0');
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        diaLabel = `${diaSem}. ${dia}/${mes}`;
-      }
+    const ordenadas = [...tarefas].sort(
+      (a, b) => (a.dataPrevista?.getTime() ?? 0) - (b.dataPrevista?.getTime() ?? 0) || b.tarefaPeso - a.tarefaPeso,
+    );
+    const grupos: Record<string, InstanciaTarefa[]> = {};
+    ordenadas.forEach((t) => {
+      const diaLabel = t.dataPrevista
+        ? `${DIAS_SEMANA[t.dataPrevista.getDay()]}. ${diaMes(t.dataPrevista)}`
+        : 'Nesta semana';
       if (!grupos[diaLabel]) grupos[diaLabel] = [];
       grupos[diaLabel].push(t);
     });
@@ -154,46 +129,8 @@ export default function HomeScreen() {
 
   if (!usuario) return <Redirect href="/onboarding" />;
 
-  // Tela para usuário ainda sem moradia vinculada
-  if (!perfil) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', padding: 24 }]}>
-        <View style={styles.bemVindoContainer}>
-          <Text style={{ fontSize: 60 }}>🏡</Text>
-          <Text style={styles.bemVindoTitulo}>Bem-vindo!</Text>
-          <Text style={styles.bemVindoSub}>
-            Como deseja começar a organizar as tarefas do seu lar?
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.botaoFluxo}
-          activeOpacity={0.8}
-          onPress={() => router.push('/criar-moradia')}
-        >
-          <Text style={styles.botaoFluxoTitulo}>🏠 Criar uma Moradia</Text>
-          <Text style={styles.botaoFluxoSubtexto}>
-            Configure seu lar do zero e convide outros moradores.
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.botaoFluxo}
-          activeOpacity={0.8}
-          onPress={() => router.push('/entrar-moradia')}
-        >
-          <Text style={styles.botaoFluxoTitulo}>🚪 Entrar com Código</Text>
-          <Text style={styles.botaoFluxoSubtexto}>
-            Já tem um código de convite? Junte-se à sua casa.
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.sair} onPress={() => signOut(auth)}>
-          <Text style={styles.sairTexto}>Sair da conta</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  // Sem nenhuma moradia: saudação e como começar (criar ou entrar com código), com a nav-bar
+  if (!perfil) return <HomeSemMoradia nome={primeiroNomeDaConta(usuario)} />;
 
   const admin = ehAdministrador(perfil);
 
@@ -232,7 +169,9 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.housePill}
             activeOpacity={0.8}
-            onPress={() => router.push('/minhas-moradias')}
+            onPress={() => setSeletorAberto(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Moradia ${perfil.moradiaNome}. Trocar de moradia`}
           >
             <AppIcon name="home" size={18} color="#FFFFFF" strokeWidth={2.2} />
             <Text style={styles.housePillText} numberOfLines={1}>
@@ -244,22 +183,27 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={styles.iconBtn}
             activeOpacity={0.8}
-            onPress={() => Alert.alert('Notificações', 'Você está em dia com todas as notificações!')}
-            accessibilityLabel="Notificações"
+            onPress={abrirNotificacoes}
+            accessibilityRole="button"
+            accessibilityLabel={
+              novas.length > 0
+                ? `Notificações: ${novas.length} ${novas.length === 1 ? 'nova' : 'novas'}`
+                : 'Notificações'
+            }
           >
             <AppIcon name="bell" size={20} color="#FFFFFF" strokeWidth={2} />
-            <View style={styles.notificationDot} />
+            {novas.length > 0 && <View style={styles.notificationDot} />}
           </TouchableOpacity>
         </View>
 
         {/* Saudação com o nome/apelido cadastrado e resumo de tarefas */}
         <View style={styles.greeting}>
-          <Text style={styles.greetingSmall}>Bom dia,</Text>
+          <Text style={styles.greetingSmall}>{saudacao(agora)},</Text>
           <Text style={styles.greetingName}>{primeiroNome}</Text>
           <Text style={styles.greetingSub}>
             {pendentes === 0
-              ? 'Tudo certo! Você concluiu as tarefas do ciclo.'
-              : `Você tem ${pendentes} ${pendentes === 1 ? 'tarefa' : 'tarefas'} em aberto neste ciclo.`}
+              ? 'Tudo certo! Você concluiu as tarefas da semana.'
+              : `Você tem ${pendentes} ${pendentes === 1 ? 'tarefa' : 'tarefas'} em aberto nesta semana.`}
           </Text>
         </View>
 
@@ -319,20 +263,20 @@ export default function HomeScreen() {
             <View style={[styles.statCard, styles.toneBlue]}>
               <View style={styles.statTop}>
                 <AppIcon name="star" size={16} color={colors.blueFg} strokeWidth={2.4} />
-                <Text style={[styles.statValue, { color: colors.blueFg }]}>30</Text>
+                <Text style={[styles.statValue, { color: colors.blueFg }]}>{pontos30Dias}</Text>
               </View>
               <Text style={[styles.statLabel, { color: '#244F9E' }]}>
-                Pontos em{'\n'}30 dias
+                Pontos em{'\n'}{DIAS_DOS_PONTOS} dias
               </Text>
             </View>
 
             <View style={[styles.statCard, styles.toneGreen]}>
               <View style={styles.statTop}>
                 <AppIcon name="check" size={16} color={colors.greenFg} strokeWidth={2.6} />
-                <Text style={[styles.statValue, { color: colors.greenFg }]}>5</Text>
+                <Text style={[styles.statValue, { color: colors.greenFg }]}>{ciclosSemAtraso}</Text>
               </View>
               <Text style={[styles.statLabel, { color: '#1B6035' }]}>
-                Ciclos sem{'\n'}atraso
+                {ciclosSemAtraso === 1 ? 'Semana' : 'Semanas'} sem{'\n'}atraso
               </Text>
             </View>
 
@@ -348,19 +292,9 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Faixa de erro de exclusão */}
-        {erroExclusao && (
-          <View style={styles.faixaErro}>
-            <Text style={styles.faixaErroTexto}>{erroExclusao}</Text>
-            <TouchableOpacity onPress={() => setErroExclusao(null)}>
-              <Text style={styles.faixaErroFechar}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Cabeçalho da Seção "Tarefas do ciclo" */}
+        {/* Cabeçalho da seção "Suas tarefas da semana" */}
         <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Tarefas do ciclo</Text>
+          <Text style={styles.sectionTitle}>Suas tarefas da semana</Text>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>{pendentes} em aberto</Text>
           </View>
@@ -370,18 +304,20 @@ export default function HomeScreen() {
         {totalTarefas === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>
-              {admin
-                ? 'Nenhuma tarefa cadastrada ainda. Comece criando a primeira para sua moradia!'
-                : 'A moradia ainda não tem tarefas cadastradas neste ciclo.'}
+              {semana
+                ? 'Nenhuma tarefa foi sorteada para você nesta semana.'
+                : admin
+                  ? 'Ainda não há tarefas sorteadas. Cadastre as tarefas da moradia e o sorteio da semana sai na hora.'
+                  : 'Ainda não há tarefas sorteadas nesta semana.'}
             </Text>
-            {admin && (
+            {admin && !semana && (
               <TouchableOpacity
                 style={styles.btnCriarVazio}
                 activeOpacity={0.8}
                 onPress={() => router.push('/nova-tarefa')}
               >
                 <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-                <Text style={styles.btnCriarVazioTexto}>Cadastrar primeira tarefa</Text>
+                <Text style={styles.btnCriarVazioTexto}>Cadastrar tarefa</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -392,9 +328,10 @@ export default function HomeScreen() {
               <View style={styles.taskList}>
                 {listaDoDia.map((tarefa) => {
                   const concluida = isTarefaConcluida(tarefa);
-                  const necessarias = getFotosNecessarias(tarefa);
-                  const concluidasFotos = getFotosConcluidas(tarefa);
-                  const meta = getMeta(tarefa);
+                  const atrasada = estaAtrasada(tarefa, agora);
+                  const necessarias = FOTOS_NECESSARIAS;
+                  const concluidasFotos = tarefa.fotos.filter(Boolean).length;
+                  const meta = visualDaTarefa(tarefa.tarefaNome);
 
                   const tileBg =
                     meta.tone === 'blue'
@@ -431,10 +368,13 @@ export default function HomeScreen() {
                       </View>
 
                       <View style={styles.taskBody}>
-                        <Text style={styles.taskTitle}>{tarefa.nome}</Text>
-                        <Text style={styles.taskWhen}>
-                          {descreverFrequencia(tarefa.frequencia)}
-                        </Text>
+                        <Text style={styles.taskTitle}>{tarefa.tarefaNome}</Text>
+                        {/* O dia já está no grupo: só diz até quando dá para fazer */}
+                        {tarefa.prazoFim && (
+                          <Text style={styles.taskWhen}>
+                            {venceNoDiaPrevisto(tarefa) ? 'Até o fim do dia' : `Até ${diaMes(tarefa.prazoFim)}`}
+                          </Text>
+                        )}
 
                         {/* Indicador de peso com bolinhas */}
                         <View style={styles.weightRow}>
@@ -445,53 +385,37 @@ export default function HomeScreen() {
                                 key={num}
                                 style={[
                                   styles.weightDot,
-                                  num <= tarefa.pesoDificuldade && styles.weightDotOn,
+                                  num <= tarefa.tarefaPeso && styles.weightDotOn,
                                 ]}
                               />
                             ))}
                           </View>
                         </View>
 
-                        {/* Confirmação de exclusão pelo administrador */}
-                        {admin && confirmandoId === tarefa.id && (
-                          <View style={styles.confirmacao}>
-                            <Text style={styles.confirmacaoTexto}>Remover dos sorteios?</Text>
-                            <View style={styles.confirmacaoBotoes}>
-                              <TouchableOpacity
-                                style={styles.confirmacaoBotao}
-                                onPress={() => setConfirmandoId(null)}
-                                disabled={excluindoId === tarefa.id}
-                              >
-                                <Text style={styles.manter}>Manter</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                style={styles.confirmacaoBotao}
-                                onPress={() => excluir(tarefa)}
-                                disabled={excluindoId === tarefa.id}
-                              >
-                                <Text style={styles.confirmarExclusaoTexto}>
-                                  {excluindoId === tarefa.id ? 'Excluindo...' : 'Confirmar'}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        )}
                       </View>
 
                       <View style={styles.taskSide}>
                         <View
                           style={[
                             styles.statusBadge,
-                            concluida ? styles.statusBadgeDone : styles.statusBadgePending,
+                            concluida
+                              ? styles.statusBadgeDone
+                              : atrasada
+                                ? styles.statusBadgeLate
+                                : styles.statusBadgePending,
                           ]}
                         >
                           <Text
                             style={[
                               styles.statusText,
-                              concluida ? styles.statusTextDone : styles.statusTextPending,
+                              concluida
+                                ? styles.statusTextDone
+                                : atrasada
+                                  ? styles.statusTextLate
+                                  : styles.statusTextPending,
                             ]}
                           >
-                            {concluida ? 'Concluída' : 'Pendente'}
+                            {concluida ? 'Concluída' : atrasada ? 'Atrasada' : 'Pendente'}
                           </Text>
                         </View>
 
@@ -515,21 +439,13 @@ export default function HomeScreen() {
                           ) : (
                             <View style={styles.photosBtnInner}>
                               <Text style={[styles.photosBtnText, { color: colors.primaryInk }]}>
-                                {concluidasFotos}/{necessarias} {necessarias === 1 ? 'foto' : 'fotos'}
+                                {concluidasFotos}/{necessarias} fotos
                               </Text>
                               <AppIcon name="arrowRight" size={14} color={colors.primaryInk} strokeWidth={2.4} />
                             </View>
                           )}
                         </TouchableOpacity>
 
-                        {admin && confirmandoId !== tarefa.id && (
-                          <TouchableOpacity
-                            onPress={() => setConfirmandoId(tarefa.id)}
-                            style={{ marginTop: 4 }}
-                          >
-                            <Text style={styles.excluir}>Excluir</Text>
-                          </TouchableOpacity>
-                        )}
                       </View>
                     </TouchableOpacity>
                   );
@@ -538,19 +454,16 @@ export default function HomeScreen() {
             </View>
           ))
         )}
-
-        {/* Botão de cadastrar tarefa para administradores */}
-        {admin && totalTarefas > 0 && (
-          <TouchableOpacity
-            style={styles.btnCadastrar}
-            activeOpacity={0.85}
-            onPress={() => router.push('/nova-tarefa')}
-          >
-            <AppIcon name="plus" size={18} color="#FFFFFF" strokeWidth={2.6} />
-            <Text style={styles.btnCadastrarTexto}>Cadastrar nova tarefa</Text>
-          </TouchableOpacity>
-        )}
       </ScrollView>
+
+      <SeletorMoradias visivel={seletorAberto} aoFechar={() => setSeletorAberto(false)} />
+      <PainelNotificacoes
+        visivel={notificacoesAbertas}
+        aoFechar={fecharNotificacoes}
+        notificacoes={notificacoes}
+        novas={new Set([...novasAoAbrir, ...novas.map((n) => n.id)])}
+        agora={agora}
+      />
     </View>
   );
 }
@@ -890,12 +803,18 @@ const styles = StyleSheet.create({
   statusBadgeDone: {
     backgroundColor: colors.greenBg,
   },
+  statusBadgeLate: {
+    backgroundColor: colors.coralBg,
+  },
   statusText: {
     fontFamily: 'Manrope-Bold',
     fontSize: 11.5,
   },
   statusTextPending: {
     color: colors.amberFg,
+  },
+  statusTextLate: {
+    color: colors.coralFg,
   },
   statusTextDone: {
     color: colors.greenFg,
@@ -911,40 +830,6 @@ const styles = StyleSheet.create({
   photosBtnText: {
     fontFamily: 'Manrope-Bold',
     fontSize: 12.5,
-  },
-  excluir: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 12,
-  },
-  confirmacao: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.stroke,
-  },
-  confirmacaoTexto: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 12,
-    color: colors.textDark,
-    marginBottom: 6,
-  },
-  confirmacaoBotoes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  confirmacaoBotao: {
-    marginRight: 16,
-  },
-  manter: {
-    color: colors.textMuted,
-    fontFamily: 'Manrope-Bold',
-    fontSize: 12,
-  },
-  confirmarExclusaoTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 12,
   },
 
   // Estado Vazio
@@ -985,103 +870,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  // Botão Cadastrar Nova Tarefa (Admin)
-  btnCadastrar: {
-    marginTop: 20,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.20,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  btnCadastrarTexto: {
-    fontFamily: 'Manrope-Bold',
-    fontSize: 15,
-    color: '#FFFFFF',
-  },
-
   // Faixa de Erro
-  faixaErro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FEE2E2',
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 14,
-  },
-  faixaErroTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    flex: 1,
-    paddingRight: 10,
-  },
-  faixaErroFechar: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 13,
-  },
 
   // Estilos de Onboarding / Sem moradia
-  bemVindoContainer: {
-    alignItems: 'center',
-    marginBottom: 36,
-  },
-  bemVindoTitulo: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 26,
-    color: colors.textDark,
-    marginTop: 16,
-  },
-  bemVindoSub: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 8,
-    paddingHorizontal: 20,
-    lineHeight: 20,
-  },
-  botaoFluxo: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 14,
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 1.5,
-  },
-  botaoFluxoTitulo: {
-    fontFamily: 'Sora-Bold',
-    fontSize: 16,
-    color: colors.textDark,
-    marginBottom: 4,
-  },
-  botaoFluxoSubtexto: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  sair: {
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  sairTexto: {
-    color: '#EF4444',
-    fontFamily: 'Manrope-Bold',
-    fontSize: 15,
-  },
 });

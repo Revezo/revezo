@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '../../firebaseConfig';
-import { buscarInstanciasDoCiclo } from '../../services/ciclos';
+import { buscarInstanciasDoCiclo, docParaCiclo, ultimoDiaDoCiclo } from '../../services/ciclos';
+import { estaAtrasada } from '../../services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '../../types/ciclo';
 
 // ---------------------------------------------------------------------------
@@ -44,7 +45,7 @@ const MESES_ABREV = [
 
 function formatarPeriodoSemana(ciclo: Ciclo): string {
   const ini = new Date(ciclo.inicioCiclo);
-  const fim = new Date(ciclo.fimCiclo);
+  const fim = ultimoDiaDoCiclo(ciclo);
   const dIni = ini.getDate();
   const dFim = fim.getDate();
   const mIni = MESES_ABREV[ini.getMonth()];
@@ -77,7 +78,7 @@ function StatusBadgeItem({ status }: { status: StatusInstancia }) {
   if (status === 'atrasada') {
     return (
       <View style={[styles.badgeBase, styles.badgeAtrasado]}>
-        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasado</Text>
+        <Text style={[styles.badgeText, styles.badgeTextAtrasado]}>Atrasada</Text>
       </View>
     );
   }
@@ -106,7 +107,8 @@ function TarefaAccordionItem({ instancia }: { instancia: InstanciaTarefa }) {
         </Text>
       </View>
 
-      <StatusBadgeItem status={instancia.status} />
+      {/* Mesma regra das outras telas: pendente com o prazo vencido é atrasada */}
+      <StatusBadgeItem status={estaAtrasada(instancia) ? 'atrasada' : instancia.status} />
     </View>
   );
 }
@@ -147,20 +149,9 @@ export default function HistoricoCicloDetalheScreen() {
         const cicloSnap = await getDoc(doc(db, 'ciclos', cicloId));
         if (cicloSnap.exists()) {
           const dados = cicloSnap.data();
-          const objCiclo: Ciclo = {
-            id: cicloSnap.id,
-            moradiaId: dados.moradiaId,
-            mes: dados.mes,
-            ano: dados.ano,
-            numeroCiclo: dados.numeroCiclo,
-            inicioCiclo: dados.inicioCiclo?.toDate?.() ?? new Date(),
-            fimCiclo: dados.fimCiclo?.toDate?.() ?? new Date(),
-            geradoEm: dados.geradoEm?.toDate?.() ?? new Date(),
-            status: dados.status ?? 'futuro',
-          };
-          setCiclo(objCiclo);
+          setCiclo(docParaCiclo(cicloSnap.id, dados));
 
-          const tarefasDoCiclo = await buscarInstanciasDoCiclo(cicloSnap.id);
+          const tarefasDoCiclo = await buscarInstanciasDoCiclo(dados.moradiaId, cicloSnap.id);
           setInstancias(tarefasDoCiclo);
         }
       } catch (e) {
@@ -179,9 +170,15 @@ export default function HistoricoCicloDetalheScreen() {
 
     const dias: DiaDoCiclo[] = [];
     const inicio = new Date(ciclo.inicioCiclo);
+    const ultimoDia = ultimoDiaDoCiclo(ciclo);
+    const mesmoDia = (a: Date, b: Date) =>
+      a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    // Instâncias antigas não têm o dia: são espalhadas pela semana, como antes
+    const temDatas = instancias.some((t) => t.dataPrevista);
+    const totalDias = Math.max(1, Math.round((ultimoDia.getTime() - inicio.getTime()) / 86400000) + 1);
 
-    // Cria os 7 dias da semana a partir do início do ciclo
-    for (let i = 0; i < 7; i++) {
+    // Cria os dias do ciclo a partir do início
+    for (let i = 0; i < totalDias; i++) {
       const dataDia = new Date(inicio);
       dataDia.setDate(inicio.getDate() + i);
 
@@ -192,7 +189,9 @@ export default function HistoricoCicloDetalheScreen() {
       const dataTexto = `${diaFormatado}/${mesFormatado}`;
 
       // Distribui as tarefas pelas datas da semana
-      const tarefasDoDia = instancias.filter((_, idx) => idx % 7 === i);
+      const tarefasDoDia = temDatas
+        ? instancias.filter((t) => t.dataPrevista && mesmoDia(t.dataPrevista, dataDia))
+        : instancias.filter((_, idx) => idx % 7 === i);
       const concluidasDoDia = tarefasDoDia.filter((t) => t.status === 'concluida').length;
 
       dias.push({
