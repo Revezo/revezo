@@ -14,7 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,8 +24,18 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import {
   FOTOS_MINIMAS_PARA_FINALIZAR,
@@ -34,12 +44,166 @@ import {
   salvarFotosInstancia,
 } from '../services/ciclos';
 import { buscarMoradiaPorId } from '../services/moradia';
-import { obterUrlVisualizacaoFoto, uploadFotoComprovacao } from '../services/r2Storage';
+import { apagarObjetoR2, obterUrlVisualizacaoFoto, uploadFotoComprovacao } from '../services/r2Storage';
 import { buscarTarefaPorId } from '../services/tarefas';
 import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
 import { concluidaNoPrazo, estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
 import { DESCRICAO_PADRAO, Tarefa, formatarDataHora } from '../types/tarefa';
+
+const MAX_FOTOS = 3;
+const ESCALA_MINIMA_ZOOM = 1;
+const ESCALA_MAXIMA_ZOOM = 4;
+const ESCALA_DUPLO_TOQUE = 2.5;
+
+// ---------------------------------------------------------------------------
+// Modal de visualização em tela cheia com zoom (pinça, duplo toque e arraste)
+// ---------------------------------------------------------------------------
+function ModalVisualizarFoto({
+  uri,
+  insetTop,
+  onFechar,
+}: {
+  uri: string | null;
+  insetTop: number;
+  onFechar: () => void;
+}) {
+  const { width: larguraTela, height: alturaTela } = useWindowDimensions();
+  const alturaAreaImagem = alturaTela * 0.8;
+
+  const escala = useSharedValue(ESCALA_MINIMA_ZOOM);
+  const escalaBase = useSharedValue(ESCALA_MINIMA_ZOOM);
+  const deslocamentoX = useSharedValue(0);
+  const deslocamentoY = useSharedValue(0);
+
+  // Reseta zoom e posição sempre que abrir/fechar ou trocar a imagem
+  useEffect(() => {
+    escala.set(ESCALA_MINIMA_ZOOM);
+    escalaBase.set(ESCALA_MINIMA_ZOOM);
+    deslocamentoX.set(0);
+    deslocamentoY.set(0);
+  }, [uri, escala, escalaBase, deslocamentoX, deslocamentoY]);
+
+  const gestoPinca = usePinchGesture({
+    onActivate: () => {
+      'worklet';
+      escalaBase.set(escala.get());
+    },
+    onUpdate: (evento) => {
+      'worklet';
+      const novaEscala = Math.min(Math.max(escalaBase.get() * evento.scale, 0.8), ESCALA_MAXIMA_ZOOM);
+      escala.set(novaEscala);
+      const maxX = Math.max(0, ((novaEscala - 1) * larguraTela) / 2);
+      const maxY = Math.max(0, ((novaEscala - 1) * alturaAreaImagem) / 2);
+      deslocamentoX.set(Math.min(Math.max(deslocamentoX.get(), -maxX), maxX));
+      deslocamentoY.set(Math.min(Math.max(deslocamentoY.get(), -maxY), maxY));
+    },
+    onDeactivate: () => {
+      'worklet';
+      if (escala.get() <= 1.05) {
+        escala.set(withTiming(ESCALA_MINIMA_ZOOM, { duration: 180 }));
+        deslocamentoX.set(withTiming(0, { duration: 180 }));
+        deslocamentoY.set(withTiming(0, { duration: 180 }));
+      } else {
+        const escalaFinal = Math.min(escala.get(), ESCALA_MAXIMA_ZOOM);
+        if (escalaFinal !== escala.get()) {
+          escala.set(withTiming(escalaFinal, { duration: 180 }));
+        }
+        const maxX = ((escalaFinal - 1) * larguraTela) / 2;
+        const maxY = ((escalaFinal - 1) * alturaAreaImagem) / 2;
+        deslocamentoX.set(withTiming(Math.min(Math.max(deslocamentoX.get(), -maxX), maxX), { duration: 180 }));
+        deslocamentoY.set(withTiming(Math.min(Math.max(deslocamentoY.get(), -maxY), maxY), { duration: 180 }));
+      }
+    },
+  });
+
+  const gestoArrastar = usePanGesture({
+    minDistance: 8,
+    onUpdate: (evento) => {
+      'worklet';
+      const s = escala.get();
+      if (s <= ESCALA_MINIMA_ZOOM) return;
+      const maxX = ((s - 1) * larguraTela) / 2;
+      const maxY = ((s - 1) * alturaAreaImagem) / 2;
+      deslocamentoX.set(Math.min(Math.max(deslocamentoX.get() + evento.changeX, -maxX), maxX));
+      deslocamentoY.set(Math.min(Math.max(deslocamentoY.get() + evento.changeY, -maxY), maxY));
+    },
+  });
+
+  const gestoDuploToque = useTapGesture({
+    numberOfTaps: 2,
+    onActivate: (evento) => {
+      'worklet';
+      if (escala.get() > 1.1) {
+        escala.set(withTiming(ESCALA_MINIMA_ZOOM, { duration: 200 }));
+        deslocamentoX.set(withTiming(0, { duration: 200 }));
+        deslocamentoY.set(withTiming(0, { duration: 200 }));
+      } else {
+        const maxX = ((ESCALA_DUPLO_TOQUE - 1) * larguraTela) / 2;
+        const maxY = ((ESCALA_DUPLO_TOQUE - 1) * alturaAreaImagem) / 2;
+        const dx = evento.x - larguraTela / 2;
+        const dy = evento.y - alturaAreaImagem / 2;
+        const alvoX = Math.min(Math.max(-dx * (ESCALA_DUPLO_TOQUE - 1), -maxX), maxX);
+        const alvoY = Math.min(Math.max(-dy * (ESCALA_DUPLO_TOQUE - 1), -maxY), maxY);
+        escala.set(withTiming(ESCALA_DUPLO_TOQUE, { duration: 220 }));
+        deslocamentoX.set(withTiming(alvoX, { duration: 220 }));
+        deslocamentoY.set(withTiming(alvoY, { duration: 220 }));
+      }
+    },
+  });
+
+  const gestosImagem = useSimultaneousGestures(gestoPinca, gestoArrastar, gestoDuploToque);
+
+  const estiloZoom = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: deslocamentoX.get() },
+      { translateY: deslocamentoY.get() },
+      { scale: escala.get() },
+    ],
+  }));
+
+  return (
+    <Modal
+      visible={uri !== null}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onFechar}
+    >
+      <GestureHandlerRootView style={styles.modalOverlay}>
+        {/* Tocar no fundo fecha o modal */}
+        <TouchableOpacity
+          style={styles.modalBackdropDismiss}
+          activeOpacity={1}
+          onPress={onFechar}
+        />
+
+        <GestureDetector gesture={gestosImagem}>
+          <View style={{ width: larguraTela, height: alturaAreaImagem }}>
+            <Animated.View style={[styles.modalImagemContainer, estiloZoom]}>
+              <Image
+                source={{ uri: uri || '' }}
+                style={styles.modalImagem}
+                contentFit="contain"
+                transition={200}
+              />
+            </Animated.View>
+          </View>
+        </GestureDetector>
+
+        {/* Botão fechar sempre acima da imagem, mesmo ampliada */}
+        <TouchableOpacity
+          style={[styles.modalFechar, { top: Math.max(insetTop + 12, 48) }]}
+          onPress={onFechar}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          activeOpacity={0.7}
+        >
+          <Feather name="x" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Cabeçalho: Voltar + Título Central + Status Badge (badge só após carregar)
@@ -98,6 +262,7 @@ function CabecalhoDetalhes({ status }: { status?: StatusInstancia }) {
 
 export default function DetalhesDaTarefaScreen() {
   const insets = useSafeAreaInsets();
+  const { width: larguraTela } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string; instanciaId?: string }>();
   const id = params.id || params.instanciaId;
 
@@ -105,6 +270,10 @@ export default function DetalhesDaTarefaScreen() {
   const [carregando, setCarregando] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [enviandoFotoIndice, setEnviandoFotoIndice] = useState<number | null>(null);
+  const [removendoFotoIndice, setRemovendoFotoIndice] = useState<number | null>(null);
+  const [slotsVisiveis, setSlotsVisiveis] = useState(1);
+  const uploadSeqRef = useRef(0);
+  const uploadAtivoIdRef = useRef<number | null>(null);
 
   const [instancia, setInstancia] = useState<InstanciaTarefa | null>(null);
   const [tarefaOrigem, setTarefaOrigem] = useState<Tarefa | null>(null);
@@ -127,6 +296,13 @@ export default function DetalhesDaTarefaScreen() {
         }
         setErroCarga(null);
         setInstancia(item);
+        // Mostra apenas 1 quadradinho inicialmente, ou até o último índice já preenchido
+        const fotosSalvas = item.fotos ?? [];
+        let maiorIndiceComFoto = -1;
+        for (let i = 0; i < Math.min(fotosSalvas.length, MAX_FOTOS); i++) {
+          if (fotosSalvas[i]) maiorIndiceComFoto = i;
+        }
+        setSlotsVisiveis(Math.max(1, maiorIndiceComFoto + 1));
 
         // Detalhes extras: se falharem, a tela continua com o que já tem
         const [moradia, tarefa] = await Promise.all([
@@ -185,11 +361,17 @@ export default function DetalhesDaTarefaScreen() {
     return 'janela 18h – 23h';
   }, [tarefaOrigem]);
 
-  // Quantidade de fotos necessárias (sempre 3 fotos)
+  // Quantidade de fotos enviadas (mínimo 1 para finalizar, até 3 no máximo)
   const peso = instancia?.tarefaPeso ?? 3;
-  const fotosNecessarias = 3;
   const fotosAtuais = instancia?.fotos ?? [];
   const fotosConcluidas = fotosAtuais.filter((f) => Boolean(f)).length;
+  const textoContagemFotos = fotosConcluidas === 1 ? '1 foto' : `${fotosConcluidas} fotos`;
+
+  // Mantém os quadradinhos proporcionais à tela mesmo quando há apenas 1 ou 2 visíveis
+  const tamanhoCardFoto = useMemo(() => {
+    const larguraUtil = Math.max(larguraTela - 40, 240);
+    return Math.min(108, Math.floor((larguraUtil - 24) / 3));
+  }, [larguraTela]);
 
   // URIs locais para exibição imediata (antes do R2 ser consultado)
   const [fotosUriLocais, setFotosUriLocais] = useState<(string | null)[]>([null, null, null]);
@@ -200,6 +382,8 @@ export default function DetalhesDaTarefaScreen() {
   // Tirar a foto de comprovação. Só pela câmera, nunca da galeria: assim ninguém usa uma
   // foto antiga para a tarefa desta semana. (A foto de perfil continua aceitando a galeria.)
   const capturarFoto = async (indice: number) => {
+    if (enviandoFotoIndice !== null || removendoFotoIndice !== null) return;
+    let uploadId: number | null = null;
     try {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
@@ -211,8 +395,7 @@ export default function DetalhesDaTarefaScreen() {
       }
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
+        allowsEditing: false,
         quality: 0.8,
       });
 
@@ -221,6 +404,9 @@ export default function DetalhesDaTarefaScreen() {
       }
 
       const localUri = result.assets[0].uri;
+      const chaveAntiga = instancia?.fotos?.[indice];
+      uploadId = ++uploadSeqRef.current;
+      uploadAtivoIdRef.current = uploadId;
 
       // Exibe imediatamente via URI local enquanto sobe para o R2
       setFotosUriLocais((prev) => {
@@ -239,6 +425,14 @@ export default function DetalhesDaTarefaScreen() {
         indice,
       });
 
+      // Se o usuário cancelou o envio pelo botão "x" durante o upload, apaga o arquivo órfão do R2
+      if (uploadAtivoIdRef.current !== uploadId) {
+        apagarObjetoR2(key).catch((erro) =>
+          console.warn('Não foi possível apagar foto cancelada do R2:', erro),
+        );
+        return;
+      }
+
       // Atualiza o array de fotos (chaves R2) no estado e no Firestore
       const novasFotos = [...(instancia?.fotos || [])];
       while (novasFotos.length <= indice) {
@@ -249,14 +443,26 @@ export default function DetalhesDaTarefaScreen() {
       if (instancia) {
         await salvarFotosInstancia(instancia.id, novasFotos);
         setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
-        // Remove a URI local: a partir daqui, a URL assinada do R2 será usada
+        // Remove a URI local e libera a trava de envio no mesmo instante em que o lápis aparece
         setFotosUriLocais((prev) => {
           const copia = [...prev];
           copia[indice] = null;
           return copia;
         });
+        if (uploadAtivoIdRef.current === uploadId) {
+          uploadAtivoIdRef.current = null;
+          setEnviandoFotoIndice(null);
+        }
+        if (chaveAntiga && chaveAntiga !== key) {
+          apagarObjetoR2(chaveAntiga).catch((erro) =>
+            console.warn('Não foi possível apagar foto substituída do R2:', erro),
+          );
+        }
       }
     } catch (err: any) {
+      if (uploadId !== null && uploadAtivoIdRef.current !== uploadId) {
+        return;
+      }
       // Em caso de erro, remove a preview local
       setFotosUriLocais((prev) => {
         const copia = [...prev];
@@ -269,31 +475,95 @@ export default function DetalhesDaTarefaScreen() {
         err?.message || 'Falha ao salvar a imagem no Cloudflare R2.',
       );
     } finally {
-      setEnviandoFotoIndice(null);
+      if (uploadId !== null && uploadAtivoIdRef.current === uploadId) {
+        uploadAtivoIdRef.current = null;
+        setEnviandoFotoIndice(null);
+      }
     }
   };
 
-  // Ação ao pressionar um placeholder de foto (visualizar ou adicionar/substituir)
+  // Cancela um envio em andamento (foto ainda local) ou remove uma foto já enviada (Firestore + R2)
+  const handleRemoverOuCancelarFoto = async (indice: number) => {
+    if (!instancia || !ehUsuarioAssociado || instancia.status === 'concluida') return;
+    if (enviando || removendoFotoIndice !== null) return;
+
+    const removerSlotVisualLocal = (lista: (string | null)[]) => {
+      const copia = [...lista];
+      if (indice > 0) {
+        copia.splice(indice, 1);
+        while (copia.length < MAX_FOTOS) copia.push(null);
+      } else {
+        copia[0] = null;
+      }
+      return copia;
+    };
+
+    // Caso 1: foto ainda sendo enviada (armazenada localmente) -> cancela envio sem gravar
+    if (enviandoFotoIndice === indice) {
+      uploadAtivoIdRef.current = null;
+      setEnviandoFotoIndice(null);
+      setFotosUriLocais(removerSlotVisualLocal);
+      if (indice > 0 && !instancia.fotos?.[indice]) {
+        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
+      }
+      return;
+    }
+
+    // Caso 2: foto já enviada -> remove do Firestore, esconde slot se for extra, e apaga do R2
+    const fotoKey = instancia.fotos?.[indice];
+    if (!fotoKey) return;
+
+    const novasFotos = [...(instancia.fotos || [])];
+    if (indice > 0) {
+      novasFotos.splice(indice, 1);
+    } else if (novasFotos.length > 0) {
+      novasFotos[0] = '';
+    }
+    while (novasFotos.length > 0 && !novasFotos[novasFotos.length - 1]) {
+      novasFotos.pop();
+    }
+
+    try {
+      setRemovendoFotoIndice(indice);
+      await salvarFotosInstancia(instancia.id, novasFotos);
+      setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
+      setFotosUriLocais(removerSlotVisualLocal);
+      if (indice > 0) {
+        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
+      }
+      await apagarObjetoR2(fotoKey).catch((erro) =>
+        console.warn('Não foi possível apagar a foto do R2:', erro),
+      );
+    } catch (err: any) {
+      console.error('Erro ao remover foto:', err);
+      Alert.alert(
+        'Erro ao remover foto',
+        err?.message || 'Não foi possível remover a foto agora.',
+      );
+    } finally {
+      setRemovendoFotoIndice(null);
+    }
+  };
+
+  // Ação ao pressionar um quadradinho (visualizar foto enviada ou abrir câmera se estiver vazio)
   const handlePressionarFoto = (indice: number, uriFoto?: string) => {
     const fotoKey = instancia?.fotos?.[indice];
     const uriLocal = fotosUriLocais[indice];
     const urlFinal = uriFoto || uriLocal || (fotoKey ? obterUrlVisualizacaoFoto(fotoKey) : null);
 
-    // Quando a tarefa já está concluída: visualização em tela cheia se houver foto
-    if (statusAtual === 'concluida') {
-      if (urlFinal) {
-        setFotoVisualizando(urlFinal);
-      }
+    // Qualquer foto já preenchida abre em tela cheia ao tocar nela
+    if (urlFinal) {
+      setFotoVisualizando(urlFinal);
       return;
     }
 
-    // Enquanto a tarefa não estiver concluída: apenas o morador responsável pode enviar/alterar.
-    // Os outros só olham as fotos que já foram enviadas.
+    // Sem foto e tarefa já concluída: nada a fazer
+    if (statusAtual === 'concluida') {
+      return;
+    }
+
+    // Sem foto e não é o morador responsável: apenas o responsável pode enviar
     if (!ehUsuarioAssociado) {
-      if (urlFinal) {
-        setFotoVisualizando(urlFinal);
-        return;
-      }
       Alert.alert(
         'Acesso restrito',
         'Apenas o morador responsável pode enviar ou alterar fotos desta tarefa.',
@@ -301,12 +571,17 @@ export default function DetalhesDaTarefaScreen() {
       return;
     }
 
-    // Espaço vazio: abre a câmera direto. Com foto: confirma antes de tirar outra no lugar
-    const temFoto = Boolean(instancia?.fotos?.[indice]);
-    if (!temFoto) {
-      capturarFoto(indice);
-      return;
-    }
+    // Trava: não permite iniciar outro envio enquanto uma foto ainda está sendo enviada ou removida
+    if (enviandoFotoIndice !== null || removendoFotoIndice !== null) return;
+
+    capturarFoto(indice);
+  };
+
+  // Ação ao tocar no lápis azul de edição: confirma a troca por uma nova foto
+  const handleSubstituirFoto = (indice: number) => {
+    if (!ehUsuarioAssociado || statusAtual === 'concluida') return;
+    if (enviandoFotoIndice !== null || removendoFotoIndice !== null) return;
+
     Alert.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Tirar nova foto', onPress: () => capturarFoto(indice) },
@@ -337,7 +612,7 @@ export default function DetalhesDaTarefaScreen() {
           onPress: async () => {
             try {
               setEnviando(true);
-              const fotosAtuaisFinal = instancia.fotos || [];
+              const fotosAtuaisFinal = (instancia.fotos || []).filter(Boolean);
               // Se não gravar (sem internet, tarefa apagada...), cai no catch e não diz que deu certo
               const resultado = await concluirInstancia(instancia.id, fotosAtuaisFinal);
               const rotuloPontos = resultado.pontosGanhos === 1 ? 'ponto' : 'pontos';
@@ -349,7 +624,7 @@ export default function DetalhesDaTarefaScreen() {
               cancelarTrocasPendentesDaInstancia(instancia.moradiaId, instancia.id).catch((erro) =>
                 console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
               );
-              setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
+              setInstancia((prev) => (prev ? { ...prev, status: 'concluida', fotos: fotosAtuaisFinal } : null));
               Alert.alert('Sucesso!', mensagemSucesso, [
                 {
                   text: 'OK',
@@ -410,6 +685,22 @@ export default function DetalhesDaTarefaScreen() {
   const statusAtual: StatusInstancia = instancia.status;
   // Atrasada é calculada pelo prazo, igual na Home e no Ciclo (não é gravada no Firestore)
   const statusExibido: StatusInstancia = estaAtrasada(instancia) ? 'atrasada' : statusAtual;
+  const tarefaConcluida = statusAtual === 'concluida';
+  const semFotoMinima = fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR;
+  const enviandoFoto = enviandoFotoIndice !== null;
+  const removendoFoto = removendoFotoIndice !== null;
+  const ocupadaComFoto = enviandoFoto || removendoFoto;
+  const todosSlotsVisiveisPreenchidos = Array.from({ length: slotsVisiveis }).every((_, idx) =>
+    Boolean(instancia?.fotos?.[idx]),
+  );
+  const podeAdicionarMaisFoto =
+    ehUsuarioAssociado &&
+    !tarefaConcluida &&
+    slotsVisiveis < MAX_FOTOS &&
+    !ocupadaComFoto &&
+    !enviando &&
+    todosSlotsVisiveisPreenchidos;
+  const botaoFinalizarDesabilitado = enviando || semFotoMinima || ocupadaComFoto;
 
   return (
     <View style={styles.screen}>
@@ -458,12 +749,8 @@ export default function DetalhesDaTarefaScreen() {
 
         {/* Cabeçalho da Seção de Comprovação */}
         <View style={styles.comprovacaoHeaderRow}>
-          <Text style={styles.comprovacaoSectionTitle}>
-            COMPROVAÇÃO ({fotosNecessarias} FOTOS)
-          </Text>
-          <Text style={styles.comprovacaoCount}>
-            {fotosConcluidas}/{fotosNecessarias}
-          </Text>
+          <Text style={styles.comprovacaoSectionTitle}>COMPROVAÇÃO</Text>
+          <Text style={styles.comprovacaoCount}>{textoContagemFotos}</Text>
         </View>
 
         {/* Para conferir depois (ex.: alguém contesta): quando foi concluída e se foi no prazo */}
@@ -474,55 +761,109 @@ export default function DetalhesDaTarefaScreen() {
           </Text>
         )}
 
-        {/* Grid de 3 Fotos (Placeholders / Imagens com Lápis de Edição) */}
+        {/* Fotos de comprovação (começa com 1 quadradinho + botão "+" ao lado direito, até 3 fotos) */}
         <View style={styles.fotosGrid}>
-          {[0, 1, 2].map((idx) => {
+          {Array.from({ length: slotsVisiveis }, (_, idx) => {
             const fotoKey = instancia?.fotos?.[idx];
             const temFoto = Boolean(fotoKey);
             const estaEnviando = enviandoFotoIndice === idx;
+            const estaRemovendo = removendoFotoIndice === idx;
             const uriLocal = fotosUriLocais[idx];
             // Prioriza: (1) URI local para preview imediato, (2) URL assinada do R2 se já persistida
             const fotoUri = uriLocal || (temFoto ? obterUrlVisualizacaoFoto(fotoKey!) : '');
             const temImagem = Boolean(fotoUri);
-            const tarefaConcluida = statusAtual === 'concluida';
+            const podeCancelarOuRemover =
+              ehUsuarioAssociado && !tarefaConcluida && !estaRemovendo && (estaEnviando || temImagem);
 
             return (
-              <TouchableOpacity
+              <View
                 key={idx}
-                style={styles.fotoCard}
-                activeOpacity={0.8}
-                onPress={() => handlePressionarFoto(idx, fotoUri)}
-                disabled={estaEnviando || (tarefaConcluida && !temImagem)}
+                style={[styles.fotoSlotWrapper, { width: tamanhoCardFoto, height: tamanhoCardFoto }]}
               >
-                {estaEnviando ? (
-                  <View style={styles.fotoLoadingContainer}>
-                    <ActivityIndicator size="small" color="#2B7FFF" />
-                    <Text style={styles.fotoLoadingText}>Enviando...</Text>
-                  </View>
-                ) : temImagem ? (
-                  <>
+                <TouchableOpacity
+                  style={styles.fotoCard}
+                  activeOpacity={0.8}
+                  onPress={() => handlePressionarFoto(idx, fotoUri)}
+                  disabled={ocupadaComFoto || (tarefaConcluida && !temImagem)}
+                >
+                  {estaEnviando || estaRemovendo ? (
+                    <View style={styles.fotoLoadingContainer}>
+                      <ActivityIndicator size="small" color="#2B7FFF" />
+                      <Text style={styles.fotoLoadingText}>
+                        {estaRemovendo ? 'Removendo...' : 'Enviando...'}
+                      </Text>
+                    </View>
+                  ) : temImagem ? (
                     <Image
                       source={{ uri: fotoUri }}
                       style={styles.fotoThumb}
                       contentFit="cover"
                       transition={200}
                     />
-                    {/* Lápis de edição só aparece enquanto a tarefa não foi concluída */}
-                    {!tarefaConcluida && (
-                      <View style={styles.editBadge}>
-                        <Feather name="edit-2" size={12} color="#FFFFFF" />
-                      </View>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <Feather name="camera" size={26} color="#8A98AC" />
-                    <Text style={styles.fotoPlaceholderText}>Foto {idx + 1}</Text>
-                  </>
+                  ) : (
+                    <>
+                      <Feather name="camera" size={26} color="#8A98AC" />
+                      <Text style={styles.fotoPlaceholderText}>Foto {idx + 1}</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                {/* Lápis de edição: ação separada da visualização da foto */}
+                {ehUsuarioAssociado && !tarefaConcluida && !estaEnviando && !estaRemovendo && temImagem && (
+                  <TouchableOpacity
+                    style={styles.editBadge}
+                    activeOpacity={0.8}
+                    onPress={() => handleSubstituirFoto(idx)}
+                    disabled={enviando || ocupadaComFoto}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Substituir foto ${idx + 1}`}
+                  >
+                    <Feather name="edit-2" size={12} color="#FFFFFF" />
+                  </TouchableOpacity>
                 )}
-              </TouchableOpacity>
+
+                {podeCancelarOuRemover && (
+                  <TouchableOpacity
+                    style={styles.removeBadge}
+                    activeOpacity={0.8}
+                    onPress={() => handleRemoverOuCancelarFoto(idx)}
+                    disabled={enviando || removendoFoto}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      estaEnviando ? `Cancelar envio da foto ${idx + 1}` : `Remover foto ${idx + 1}`
+                    }
+                  >
+                    <Feather name="x" size={13} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
             );
           })}
+
+          {ehUsuarioAssociado && !tarefaConcluida && slotsVisiveis < MAX_FOTOS && (
+            <TouchableOpacity
+              style={[
+                styles.botaoAdicionarFoto,
+                podeAdicionarMaisFoto
+                  ? styles.botaoAdicionarFotoAtivo
+                  : styles.botaoAdicionarFotoDesabilitado,
+              ]}
+              activeOpacity={0.8}
+              onPress={() => setSlotsVisiveis((prev) => Math.min(MAX_FOTOS, prev + 1))}
+              disabled={!podeAdicionarMaisFoto}
+              accessibilityRole="button"
+              accessibilityLabel="Adicionar mais uma foto"
+              accessibilityState={{ disabled: !podeAdicionarMaisFoto }}
+            >
+              <Feather
+                name="plus"
+                size={22}
+                color={podeAdicionarMaisFoto ? '#FFFFFF' : '#64748B'}
+              />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Banner Informativo de Contestação */}
@@ -553,66 +894,44 @@ export default function DetalhesDaTarefaScreen() {
 
         {/* Botão Finalizar Tarefa: SÓ APARECE SE O USUÁRIO LOGADO FOR O MESMO ASSOCIADO À TASK
             E A TAREFA AINDA NÃO FOI CONCLUÍDA */}
-        {ehUsuarioAssociado && statusAtual !== 'concluida' && (
+        {ehUsuarioAssociado && !tarefaConcluida && (
           <>
-            {fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR && (
+            {semFotoMinima && (
               <Text style={styles.avisoFoto}>Envie pelo menos uma foto para finalizar.</Text>
             )}
             <TouchableOpacity
               style={[
                 styles.botaoEnviar,
-                (enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) && styles.botaoEnviarDesabilitado,
+                semFotoMinima && styles.botaoEnviarDesabilitado,
               ]}
               activeOpacity={0.85}
               onPress={handleFinalizarTarefa}
-              disabled={enviando}
-              accessibilityState={{ disabled: enviando || fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR }}
+              disabled={botaoFinalizarDesabilitado}
+              accessibilityState={{ disabled: botaoFinalizarDesabilitado }}
             >
               {enviando ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.botaoEnviarTexto}>Finalizar Tarefa</Text>
+                <Text
+                  style={[
+                    styles.botaoEnviarTexto,
+                    semFotoMinima && styles.botaoEnviarTextoDesabilitado,
+                  ]}
+                >
+                  Finalizar Tarefa
+                </Text>
               )}
             </TouchableOpacity>
           </>
         )}
       </ScrollView>
 
-      {/* Foto em tela cheia: na tarefa concluída para todos; antes disso, para quem não é o responsável */}
-      <Modal
-        visible={fotoVisualizando !== null}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => setFotoVisualizando(null)}
-      >
-        <View style={styles.modalOverlay}>
-          {/* Tocar no fundo fecha o modal */}
-          <TouchableOpacity
-            style={styles.modalBackdropDismiss}
-            activeOpacity={1}
-            onPress={() => setFotoVisualizando(null)}
-          />
-
-          {/* Botão fechar */}
-          <TouchableOpacity
-            style={[styles.modalFechar, { top: Math.max(insets.top + 12, 48) }]}
-            onPress={() => setFotoVisualizando(null)}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.7}
-          >
-            <Feather name="x" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-
-          {/* Imagem em tela cheia */}
-          <Image
-            source={{ uri: fotoVisualizando || '' }}
-            style={styles.modalImagem}
-            contentFit="contain"
-            transition={200}
-          />
-        </View>
-      </Modal>
+      {/* Foto em tela cheia com zoom: antes e depois de finalizar a tarefa */}
+      <ModalVisualizarFoto
+        uri={fotoVisualizando}
+        insetTop={insets.top}
+        onFechar={() => setFotoVisualizando(null)}
+      />
     </View>
   );
 }
@@ -836,18 +1155,60 @@ const styles = StyleSheet.create({
   // Grid de Fotos
   fotosGrid: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 12,
     marginBottom: 16,
   },
+  fotoSlotWrapper: {
+    position: 'relative',
+  },
   fotoCard: {
-    flex: 1,
-    height: 108,
+    width: '100%',
+    height: '100%',
     borderRadius: 20,
     backgroundColor: '#EEF2F6',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'relative',
+  },
+  removeBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  botaoAdicionarFoto: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoAdicionarFotoAtivo: {
+    backgroundColor: '#2B7FFF',
+    shadowColor: '#2B7FFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  botaoAdicionarFotoDesabilitado: {
+    backgroundColor: '#CBD5E1',
   },
   fotoThumb: {
     width: '100%',
@@ -866,6 +1227,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
+    zIndex: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -928,7 +1290,9 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   botaoEnviarDesabilitado: {
-    opacity: 0.5,
+    backgroundColor: '#CBD5E1',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   avisoFoto: {
     marginBottom: 10,
@@ -942,6 +1306,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#FFFFFF',
   },
+  botaoEnviarTextoDesabilitado: {
+    color: '#64748B',
+  },
 
   // Modal de visualização de foto em tela cheia
   modalOverlay: {
@@ -949,6 +1316,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.95)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   modalBackdropDismiss: {
     position: 'absolute',
@@ -969,8 +1337,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 10,
   },
+  modalImagemContainer: {
+    width: '100%',
+    height: '100%',
+  },
   modalImagem: {
     width: '100%',
-    height: '80%',
+    height: '100%',
   },
 });
