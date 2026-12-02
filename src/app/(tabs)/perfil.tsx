@@ -107,7 +107,7 @@ export default function PerfilScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(48, insets.top + 12) }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(64, insets.top + 28) }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Degradê do topo: anda junto com o scroll, como na Home */}
@@ -290,7 +290,8 @@ const styles = StyleSheet.create({
   },
   heroBackground: {
     position: 'absolute',
-    top: -400,
+    // Desce junto com o cabeçalho (16 a mais de respiro no topo), mantendo as cores no lugar
+    top: -384,
     left: 0,
     right: 0,
     height: 870,
