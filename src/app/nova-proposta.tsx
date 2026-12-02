@@ -143,8 +143,6 @@ export default function NovaPropostaScreen() {
           onBack={() => (router.canGoBack() ? router.back() : router.dismissTo('/trocas'))}
         />
 
-        <Text style={styles.heading}>Criar Proposta de Troca</Text>
-
         {carregandoDados ? (
           <ActivityIndicator color={colors.primary} style={styles.loader} />
         ) : (
@@ -298,12 +296,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 130,
   },
-  heading: {
-    fontFamily: 'Sora-ExtraBold',
-    fontSize: 22,
-    color: colors.textDark,
-    marginBottom: 22,
-  },
   loader: {
     marginTop: 40,
   },
@@ -376,6 +368,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 4,
   },
   submitBtnDisabled: {
     opacity: 0.5,

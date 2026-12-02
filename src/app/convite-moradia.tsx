@@ -5,7 +5,7 @@ import { compartilharCodigoConvite, copiarCodigoConvite } from '@/components/con
 import { AppIcon } from '@/components/ui/Icons';
 import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador, gerarNovoCodigoConvite } from '@/services/moradia';
 import { Dialogo } from '@/components/ui/Dialogo';
@@ -154,8 +154,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderRadius: 28,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.15,
+    shadowRadius: 18,
+    elevation: 4,
   },
   moradia: {
     fontFamily: 'Manrope-Bold',
@@ -201,6 +207,11 @@ const styles = StyleSheet.create({
   },
   botaoPrimario: {
     backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
   },
   pressionado: {
     opacity: 0.85,

@@ -195,6 +195,8 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     paddingHorizontal: 28,
     paddingBottom: 34,
+    boxShadow: '0 -4px 12px rgba(11, 27, 51, 0.05)',
+    elevation: 5,
   },
   pillLink: {
     backgroundColor: '#EEF4FF',

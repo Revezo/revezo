@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppIcon, IconName } from '@/components/ui/Icons';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 
 interface AcaoProps {
   icone: IconName;
@@ -66,8 +66,14 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 16,
     borderRadius: 22,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: '#FFFFFF',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 2,
   },
   pressionado: {
     opacity: 0.75,

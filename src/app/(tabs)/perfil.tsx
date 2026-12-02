@@ -33,8 +33,6 @@ export default function PerfilScreen() {
   const { usuario, perfil, carregando, recarregarPerfil } = useSessao();
   const { trocarFoto, enviando, fotoUrl, folha } = useTrocarFotoPerfil();
 
-  // Ainda local: a persistência da gamificação na moradia virá numa próxima etapa
-  const [gamificacao, setGamificacao] = useState(true);
   // Guarda de qual moradia o código veio, para não mostrar o de outra após trocar de moradia
   const [convite, setConvite] = useState<{ moradiaId: string; codigo: string } | null>(null);
 
@@ -76,24 +74,24 @@ export default function PerfilScreen() {
   // O dia vale para a moradia toda; a semana em andamento continua até o fim
   const escolherInicioSemana = () => {
     if (!perfil) return;
-    Dialogo.alert(
+    Dialogo.escolher(
       'Início da semana',
       'O sorteio semanal acontece neste dia, às 8h. A troca vale a partir da próxima semana.',
-      [
-        ...(Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
-          text: NOME_DO_DIA[dia],
-          onPress: async () => {
-            if (dia === perfil.inicioSemana) return;
-            try {
-              await atualizarInicioSemana(perfil, dia);
-              await recarregarPerfil();
-            } catch (erro: any) {
-              Dialogo.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
-            }
-          },
+      {
+        opcoes: (Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
+          valor: dia,
+          rotulo: NOME_DO_DIA[dia],
         })),
-        { text: 'Cancelar', style: 'cancel' as const },
-      ],
+        valorAtual: perfil.inicioSemana,
+        aoConfirmar: async (dia) => {
+          try {
+            await atualizarInicioSemana(perfil, dia as DiaInicioSemana);
+            await recarregarPerfil();
+          } catch (erro: any) {
+            Dialogo.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
+          }
+        },
+      },
     );
   };
 
@@ -243,13 +241,6 @@ export default function PerfilScreen() {
                 valor={NOME_DO_DIA[perfil.inicioSemana]}
                 onPress={escolherInicioSemana}
               />
-              <Linha
-                icone="medal"
-                tom="violet"
-                titulo="Gamificação"
-                subtitulo="Pontuação e ranking"
-                interruptor={{ ligado: gamificacao, aoMudar: setGamificacao }}
-              />
             </Grupo>
 
             <Pressable
@@ -368,6 +359,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
   },
   btnWhiteText: {
     fontFamily: 'Manrope-Bold',

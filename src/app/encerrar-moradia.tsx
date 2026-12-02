@@ -5,7 +5,7 @@ import { useMembros } from '@/components/moradores/useMembros';
 import { irParaHome } from '@/components/navigation/irParaHome';
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { TelaSecundaria, voltarParaPerfil } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador, encerrarMoradia, nomeConfere } from '@/services/moradia';
 import { Dialogo } from '@/components/ui/Dialogo';
@@ -154,7 +154,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 6,
     borderRadius: 28,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   titulo: {

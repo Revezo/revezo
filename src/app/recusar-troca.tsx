@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CardComparacaoTroca, TopbarTrocas } from '@/components/trocas/TrocasUI';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarTrocaPorId, recusarTroca } from '@/services/trocas';
 import { MOTIVOS_RECUSA_NEUTROS, PropostaTroca } from '@/types/troca';
@@ -180,7 +180,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
   },
   emptyText: {
     fontFamily: 'Manrope-SemiBold',
@@ -210,7 +211,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 18,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     marginBottom: 24,
   },
   reasonCardSubtitle: {
@@ -257,6 +259,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+    shadowColor: '#C81E1E',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 4,
   },
   btnDisabled: {
     opacity: 0.6,

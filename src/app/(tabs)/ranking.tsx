@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { Redirect, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,7 +15,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AvatarMorador } from '@/components/ui/AvatarMorador';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { carregarRankingMoradia, DadosRanking, MoradorRanking } from '@/services/ranking';
 import { Dialogo } from '@/components/ui/Dialogo';
@@ -211,9 +211,16 @@ export default function RankingScreen() {
           />
         }
       >
-        {/* Topbar */}
+        {/* Topbar com botão voltar (como no Ciclo e nas Trocas), título e ajuda */}
         <View style={styles.topbar}>
-          <View style={styles.topbarSpacer} />
+          <TouchableOpacity
+            style={styles.helpBtn}
+            activeOpacity={0.7}
+            onPress={() => router.navigate('/')}
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="arrow-left" size={20} color={colors.textDark} />
+          </TouchableOpacity>
           <Text style={styles.screenTitle}>Ranking</Text>
           <TouchableOpacity
             style={styles.helpBtn}
@@ -373,10 +380,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 20,
   },
-  topbarSpacer: {
-    width: 42,
-    height: 42,
-  },
   screenTitle: {
     fontFamily: 'Sora-Bold',
     fontSize: 20,
@@ -399,8 +402,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
     padding: 18,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     marginBottom: 24,
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    elevation: 2,
   },
   heroHeaderRow: {
     flexDirection: 'row',
@@ -517,8 +526,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 13,
     marginBottom: 10,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     gap: 12,
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
   },
   rankCardLogado: {
     backgroundColor: '#E8F2FF',
@@ -611,7 +626,13 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 10,
     marginTop: 10,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
   },
   bottomStatItem: {
     flex: 1,
@@ -639,7 +660,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 28,
     alignItems: 'center',
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
   },
   emptyTitle: {
     fontFamily: 'Sora-Bold',

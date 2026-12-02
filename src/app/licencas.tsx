@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/Icons';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { COMPONENTES, NOMES_LICENCAS, TEXTOS_LICENCAS, TipoLicenca } from '@/constants/licencas';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 
 const TIPOS = Object.keys(NOMES_LICENCAS) as TipoLicenca[];
 
@@ -69,7 +69,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 6,
     borderRadius: 24,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   introducao: {

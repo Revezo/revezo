@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Grupo, Linha } from '@/components/ui/ListaAgrupada';
 import { LogoRevezo } from '@/components/ui/Logo';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 
 const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
 const ANO = new Date().getFullYear();
@@ -79,7 +79,8 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     paddingHorizontal: 20,
     borderRadius: 28,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
     alignItems: 'center',
   },

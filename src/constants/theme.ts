@@ -31,24 +31,6 @@ export const colors = {
   violetFg: '#5B3FC4',
 };
 
-/** Cards do app: planos, só com uma borda fina e clara (sem sombra). */
-export const estiloCard = {
-  borderWidth: 1,
-  borderColor: colors.line,
-} as const;
-
-/**
- * Sombra só para o que flutua sobre a tela (nav-bar, foto de perfil, avisos):
- * azulada, suave e curta.
- */
-export const sombraFlutuante = {
-  shadowColor: '#143CAA',
-  shadowOffset: { width: 0, height: 8 },
-  shadowOpacity: 0.14,
-  shadowRadius: 16,
-  elevation: 4,
-} as const;
-
 export const typography = {
   title: { fontFamily: 'Sora-Bold', fontSize: 18 },
   titleExtraBold: { fontFamily: 'Sora-ExtraBold', fontSize: 18 },

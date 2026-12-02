@@ -4,19 +4,35 @@
  * Use `Dialogo.alert(titulo, mensagem?, botoes?)`, com os mesmos argumentos do
  * Alert.alert do React Native. O <DialogoHost /> fica montado uma vez, no layout raiz.
  * O ícone e a cor saem do conteúdo: botão destrutivo, erro, atenção ou sucesso.
+ * `Dialogo.escolher` mostra um menu suspenso de opções. Tocar fora fecha como "Cancelar".
  */
 
 import { Feather } from '@expo/vector-icons';
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { AlertButton, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/theme';
+
+interface OpcaoEscolha {
+  valor: string;
+  rotulo: string;
+}
+
+/** Diálogo com um menu suspenso para escolher uma opção (ex.: dia de início da semana). */
+interface Escolha {
+  opcoes: OpcaoEscolha[];
+  valorAtual: string;
+  textoConfirmar?: string;
+  /** Chamado ao salvar, só se a opção mudou. */
+  aoConfirmar: (valor: string) => void;
+}
 
 interface DialogoAberto {
   id: number;
   titulo: string;
   mensagem?: string;
   botoes: AlertButton[];
+  escolha?: Escolha;
 }
 
 // Fila: se um aviso chega com outro aberto, aparece quando o primeiro fechar
@@ -42,10 +58,19 @@ function fecharAtual() {
   avisarOuvintes();
 }
 
+function enfileirar(dialogo: Omit<DialogoAberto, 'id'>) {
+  fila = [...fila, { ...dialogo, id: proximoId++ }];
+  avisarOuvintes();
+}
+
 export const Dialogo = {
   alert(titulo: string, mensagem?: string, botoes?: AlertButton[]) {
-    fila = [...fila, { id: proximoId++, titulo, mensagem, botoes: botoes?.length ? botoes : [{ text: 'OK' }] }];
-    avisarOuvintes();
+    enfileirar({ titulo, mensagem, botoes: botoes?.length ? botoes : [{ text: 'OK' }] });
+  },
+
+  /** Pergunta com um menu suspenso de opções, e os botões Cancelar e Salvar. */
+  escolher(titulo: string, mensagem: string | undefined, escolha: Escolha) {
+    enfileirar({ titulo, mensagem, botoes: [{ text: 'Cancelar', style: 'cancel' }], escolha });
   },
 };
 
@@ -72,25 +97,137 @@ function ordenarBotoes(botoes: AlertButton[]) {
   return [...botoes.filter((b) => b.style === 'cancel'), ...botoes.filter((b) => b.style !== 'cancel')];
 }
 
+interface BotoesProps {
+  botoes: AlertButton[];
+  aoPressionar: (botao: AlertButton) => void;
+  /** Botão principal desabilitado (ex.: Salvar sem mudança). */
+  principalDesabilitado?: boolean;
+}
+
+function Botoes({ botoes, aoPressionar, principalDesabilitado }: BotoesProps) {
+  const ordenados = ordenarBotoes(botoes);
+  const emLinha = ordenados.length <= 2;
+
+  return (
+    <View style={[styles.botoes, emLinha && styles.botoesEmLinha]}>
+      {ordenados.map((botao, indice) => {
+        const cancelar = botao.style === 'cancel';
+        const perigo = botao.style === 'destructive';
+        const desabilitado = !cancelar && !!principalDesabilitado;
+        return (
+          <Pressable
+            key={`${botao.text}-${indice}`}
+            onPress={() => aoPressionar(botao)}
+            disabled={desabilitado}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: desabilitado }}
+            style={({ pressed }) => [
+              styles.botao,
+              emLinha && styles.botaoEmLinha,
+              cancelar ? styles.botaoSecundario : perigo ? styles.botaoPerigo : styles.botaoPrincipal,
+              desabilitado && styles.botaoDesabilitado,
+              pressed && styles.botaoPressionado,
+            ]}
+          >
+            <Text style={[styles.textoBotao, cancelar && styles.textoBotaoSecundario]} numberOfLines={1}>
+              {botao.text ?? 'OK'}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+interface MenuEscolhaProps {
+  escolha: Escolha;
+  botoes: AlertButton[];
+  aoPressionar: (botao: AlertButton) => void;
+}
+
+/** Campo com a opção escolhida; tocar abre a lista logo abaixo, escolher fecha a lista. */
+function MenuEscolha({ escolha, botoes, aoPressionar }: MenuEscolhaProps) {
+  const [aberto, setAberto] = useState(false);
+  const [selecionado, setSelecionado] = useState(escolha.valorAtual);
+  const rotulo = escolha.opcoes.find((opcao) => opcao.valor === selecionado)?.rotulo ?? selecionado;
+
+  const salvar: AlertButton = {
+    text: escolha.textoConfirmar ?? 'Salvar',
+    onPress: () => {
+      if (selecionado !== escolha.valorAtual) escolha.aoConfirmar(selecionado);
+    },
+  };
+
+  return (
+    <>
+      <View style={styles.menu}>
+        <Pressable
+          style={[styles.campo, aberto && styles.campoAberto]}
+          onPress={() => setAberto((valor) => !valor)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: aberto }}
+        >
+          <Text style={styles.textoCampo}>{rotulo}</Text>
+          <Feather name={aberto ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+        </Pressable>
+
+        {aberto && (
+          <View style={styles.lista}>
+            {escolha.opcoes.map((opcao, indice) => {
+              const marcada = opcao.valor === selecionado;
+              return (
+                <Pressable
+                  key={opcao.valor}
+                  style={({ pressed }) => [
+                    styles.opcao,
+                    indice > 0 && styles.opcaoDivisoria,
+                    marcada && styles.opcaoMarcada,
+                    pressed && styles.botaoPressionado,
+                  ]}
+                  onPress={() => {
+                    setSelecionado(opcao.valor);
+                    setAberto(false);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: marcada }}
+                >
+                  <Text style={[styles.textoOpcao, marcada && styles.textoOpcaoMarcada]}>{opcao.rotulo}</Text>
+                  {marcada && <Feather name="check" size={18} color={colors.primary} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      <Botoes
+        botoes={[...botoes, salvar]}
+        aoPressionar={aoPressionar}
+        principalDesabilitado={selecionado === escolha.valorAtual}
+      />
+    </>
+  );
+}
+
 export function DialogoHost() {
   const dialogo = useSyncExternalStore(inscrever, dialogoAtual, dialogoAtual);
 
   if (!dialogo) return null;
 
-  const { icone, bg, fg } = ESTILO_DO_TOM[tomDoDialogo(dialogo)];
-  const botoes = ordenarBotoes(dialogo.botoes);
-  const emLinha = botoes.length <= 2;
+  const { icone, bg, fg } = dialogo.escolha ? ESTILO_DO_TOM.info : ESTILO_DO_TOM[tomDoDialogo(dialogo)];
 
   const pressionar = (botao: AlertButton) => {
     fecharAtual();
     botao.onPress?.();
   };
 
-  // Voltar do Android: equivale a cancelar, se houver essa opção
-  const aoPedirFechar = () => {
+  // Tocar fora do cartão ou o voltar do Android: equivale a cancelar. Num aviso de
+  // um botão só (OK), equivale a ele. Sem nenhum dos dois, apenas fecha.
+  const fecharPorFora = () => {
     const cancelar = dialogo.botoes.find((botao) => botao.style === 'cancel');
     if (cancelar) pressionar(cancelar);
     else if (dialogo.botoes.length === 1) pressionar(dialogo.botoes[0]);
+    else fecharAtual();
   };
 
   return (
@@ -100,9 +237,11 @@ export function DialogoHost() {
       visible
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={aoPedirFechar}
+      onRequestClose={fecharPorFora}
     >
       <View style={styles.fundo}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={fecharPorFora} accessibilityLabel="Fechar" />
+
         <View style={styles.cartao} accessibilityViewIsModal accessibilityRole="alert">
           <View style={[styles.icone, { backgroundColor: bg }]}>
             <Feather name={icone} size={24} color={fg} />
@@ -111,29 +250,11 @@ export function DialogoHost() {
           <Text style={styles.titulo}>{dialogo.titulo}</Text>
           {!!dialogo.mensagem && <Text style={styles.mensagem}>{dialogo.mensagem}</Text>}
 
-          <View style={[styles.botoes, emLinha && styles.botoesEmLinha]}>
-            {botoes.map((botao, indice) => {
-              const cancelar = botao.style === 'cancel';
-              const perigo = botao.style === 'destructive';
-              return (
-                <Pressable
-                  key={`${botao.text}-${indice}`}
-                  onPress={() => pressionar(botao)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.botao,
-                    emLinha && styles.botaoEmLinha,
-                    cancelar ? styles.botaoSecundario : perigo ? styles.botaoPerigo : styles.botaoPrincipal,
-                    pressed && styles.botaoPressionado,
-                  ]}
-                >
-                  <Text style={[styles.textoBotao, cancelar && styles.textoBotaoSecundario]} numberOfLines={1}>
-                    {botao.text ?? 'OK'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {dialogo.escolha ? (
+            <MenuEscolha escolha={dialogo.escolha} botoes={dialogo.botoes} aoPressionar={pressionar} />
+          ) : (
+            <Botoes botoes={dialogo.botoes} aoPressionar={pressionar} />
+          )}
         </View>
       </View>
     </Modal>
@@ -214,6 +335,9 @@ const styles = StyleSheet.create({
   botaoSecundario: {
     backgroundColor: '#EEF3FB',
   },
+  botaoDesabilitado: {
+    opacity: 0.45,
+  },
   botaoPressionado: {
     opacity: 0.8,
   },
@@ -224,5 +348,59 @@ const styles = StyleSheet.create({
   },
   textoBotaoSecundario: {
     color: colors.textDark,
+  },
+  menu: {
+    alignSelf: 'stretch',
+    marginTop: 18,
+  },
+  campo: {
+    height: 50,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#F7FAFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  campoAberto: {
+    borderColor: colors.primary,
+  },
+  textoCampo: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 15,
+    color: colors.textDark,
+  },
+  lista: {
+    marginTop: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  opcao: {
+    height: 48,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  opcaoDivisoria: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  opcaoMarcada: {
+    backgroundColor: colors.blueBg,
+  },
+  textoOpcao: {
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 15,
+    color: colors.textDark,
+  },
+  textoOpcaoMarcada: {
+    fontFamily: 'Manrope-Bold',
+    color: colors.blueFg,
   },
 });

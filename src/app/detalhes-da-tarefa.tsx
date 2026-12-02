@@ -8,7 +8,7 @@
  * - Edição de fotos via ícone de lápis com substituição no bucket.
  */
 
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -487,24 +487,28 @@ export default function DetalhesDaTarefaScreen() {
     if (!instancia || !ehUsuarioAssociado || instancia.status === 'concluida') return;
     if (enviando || removendoFotoIndice !== null) return;
 
+    // As fotos ficam sempre juntas à esquerda: tirar uma puxa as seguintes para o lugar dela
     const removerSlotVisualLocal = (lista: (string | null)[]) => {
       const copia = [...lista];
-      if (indice > 0) {
-        copia.splice(indice, 1);
-        while (copia.length < MAX_FOTOS) copia.push(null);
-      } else {
-        copia[0] = null;
-      }
+      copia.splice(indice, 1);
+      while (copia.length < MAX_FOTOS) copia.push(null);
       return copia;
     };
+
+    // Depois de tirar uma foto: as que sobraram + um quadradinho vazio (sem foto, só o primeiro)
+    const ajustarSlots = (fotosRestantes: number) =>
+      setSlotsVisiveis(Math.min(MAX_FOTOS, fotosRestantes + 1));
 
     // Caso 1: foto ainda sendo enviada (armazenada localmente) -> cancela envio sem gravar
     if (enviandoFotoIndice === indice) {
       uploadAtivoIdRef.current = null;
       setEnviandoFotoIndice(null);
-      setFotosUriLocais(removerSlotVisualLocal);
-      if (indice > 0 && !instancia.fotos?.[indice]) {
-        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
+      if (instancia.fotos?.[indice]) {
+        // Era a troca de uma foto já enviada: a antiga continua no lugar
+        setFotosUriLocais((lista) => lista.map((uri, i) => (i === indice ? null : uri)));
+      } else {
+        setFotosUriLocais(removerSlotVisualLocal);
+        ajustarSlots((instancia.fotos || []).filter(Boolean).length);
       }
       return;
     }
@@ -514,11 +518,7 @@ export default function DetalhesDaTarefaScreen() {
     if (!fotoKey) return;
 
     const novasFotos = [...(instancia.fotos || [])];
-    if (indice > 0) {
-      novasFotos.splice(indice, 1);
-    } else if (novasFotos.length > 0) {
-      novasFotos[0] = '';
-    }
+    novasFotos.splice(indice, 1);
     while (novasFotos.length > 0 && !novasFotos[novasFotos.length - 1]) {
       novasFotos.pop();
     }
@@ -528,9 +528,7 @@ export default function DetalhesDaTarefaScreen() {
       await salvarFotosInstancia(instancia.id, novasFotos);
       setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
       setFotosUriLocais(removerSlotVisualLocal);
-      if (indice > 0) {
-        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
-      }
+      ajustarSlots(novasFotos.filter(Boolean).length);
       await apagarObjetoR2(fotoKey).catch((erro) =>
         console.warn('Não foi possível apagar a foto do R2:', erro),
       );
@@ -944,7 +942,8 @@ const styles = StyleSheet.create({
     marginTop: 24,
     padding: 22,
     borderRadius: 24,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
   },
@@ -1051,7 +1050,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     padding: 22,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
     marginBottom: 24,
   },
   cardTitle: {
@@ -1149,7 +1154,7 @@ const styles = StyleSheet.create({
   fotosGrid: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     gap: 12,
     marginBottom: 16,
   },
@@ -1179,6 +1184,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     zIndex: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
   },
   botaoAdicionarFoto: {
     width: 48,
@@ -1189,6 +1199,11 @@ const styles = StyleSheet.create({
   },
   botaoAdicionarFotoAtivo: {
     backgroundColor: '#2B7FFF',
+    shadowColor: '#2B7FFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
   },
   botaoAdicionarFotoDesabilitado: {
     backgroundColor: '#CBD5E1',
@@ -1211,6 +1226,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     zIndex: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 3,
   },
   fotoLoadingContainer: {
     alignItems: 'center',
@@ -1234,7 +1254,8 @@ const styles = StyleSheet.create({
   avisoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1260,9 +1281,16 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#2B7FFF',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
   },
   botaoEnviarDesabilitado: {
     backgroundColor: '#CBD5E1',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   avisoFoto: {
     marginBottom: 10,

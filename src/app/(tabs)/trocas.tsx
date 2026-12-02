@@ -24,7 +24,7 @@ import {
 } from '@/components/trocas/TrocasUI';
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { listarTrocasDoUsuario } from '@/services/trocas';
 import { PropostaTroca, StatusTroca } from '@/types/troca';
@@ -314,13 +314,6 @@ export default function TrocasScreen() {
             />
           }
         >
-          <View style={styles.infoBanner}>
-            <Feather name="info" size={18} color={colors.primary} style={styles.infoIcon} />
-            <Text style={styles.infoBannerText}>
-              Proposta pendente neste ciclo. As identidades ficam ocultas.
-            </Text>
-          </View>
-
           {!carregado ? (
             <ActivityIndicator color={colors.primary} style={styles.loader} />
           ) : recebidas.length === 0 ? (
@@ -435,36 +428,19 @@ const styles = StyleSheet.create({
     marginTop: 32,
   },
 
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E8F1FE',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#D6E4FC',
-    gap: 10,
-  },
-  infoIcon: {
-    flexShrink: 0,
-  },
-  infoBannerText: {
-    flex: 1,
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textDark,
-  },
-
   // Card comum
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 18,
     marginBottom: 14,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardTopMetaRow: {
     flexDirection: 'row',
@@ -708,7 +684,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 28,
     alignItems: 'center',
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
   },
   emptyTitle: {
     fontFamily: 'Sora-Bold',
@@ -742,6 +719,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
   },
   ctaBtnText: {
     fontFamily: 'Sora-Bold',

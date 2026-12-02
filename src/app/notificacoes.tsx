@@ -4,7 +4,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { Grupo, Linha, RotuloGrupo, Tom } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { Preferencias, usePreferencias } from '@/services/preferencias';
 
 type TipoNotificacao = Exclude<keyof Preferencias['notificacoes'], 'ativas'>;
@@ -134,7 +134,11 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 26,
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    ...estiloCard,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 4,
   },
   chaveIcone: {
     width: 44,

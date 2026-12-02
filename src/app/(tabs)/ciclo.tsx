@@ -6,7 +6,7 @@
 
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
@@ -401,12 +401,18 @@ const styles = StyleSheet.create({
   // Botão Acessar Histórico
   btnAcessarHistorico: {
     backgroundColor: '#FFFFFF',
-    ...estiloCard,
+    borderWidth: 1.5,
+    borderColor: '#3D84FA',
     borderRadius: 24,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
+    shadowColor: '#3D84FA',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 1,
   },
   btnAcessarHistoricoTexto: {
     fontFamily: 'Sora-Bold',
@@ -485,7 +491,13 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
     marginBottom: 12,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -601,7 +613,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     marginTop: 10,
   },
   emptyTitle: {

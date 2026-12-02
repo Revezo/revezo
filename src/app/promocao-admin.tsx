@@ -7,7 +7,7 @@ import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { AppIcon } from '@/components/ui/Icons';
 import { RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Membro, promoverAdmin, rebaixarAdmin } from '@/services/membros';
 import { Dialogo } from '@/components/ui/Dialogo';
@@ -177,7 +177,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 26,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    ...estiloCard,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 4,
   },
   avisoIcone: {
     width: 46,
@@ -214,13 +218,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 22,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   opcao: {
-    // Borda transparente reserva o espaço: só aparece (azul) na opção marcada
     borderWidth: 2,
-    borderColor: 'transparent',
     paddingVertical: 10,
     paddingLeft: 12,
   },

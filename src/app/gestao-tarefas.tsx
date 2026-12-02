@@ -6,7 +6,7 @@ import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { Grupo, Linha, RotuloGrupo, Tile } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { listarTarefas } from '@/services/tarefas';
 import {
@@ -115,7 +115,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 24,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    ...estiloCard,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 4,
   },
   avisoTexto: {
     flex: 1,

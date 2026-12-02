@@ -7,7 +7,7 @@ import { FolhaDeslizante, FolhaDeslizanteRef } from '@/components/ui/FolhaDesliz
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { Input } from '@/components/ui/Input';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarSemanaEmAndamento, incluirTarefaNaSemanaAtual } from '@/services/ciclos';
 import { ehAdministrador } from '@/services/moradia';
@@ -835,7 +835,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 22,
     borderRadius: 28,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   cartaoSeguinte: {
@@ -1148,6 +1149,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 1,
   },
   contadorBotaoApagado: {
     opacity: 0.45,
@@ -1196,7 +1202,6 @@ const styles = StyleSheet.create({
   // Resumo
   resumo: {
     backgroundColor: '#F2F7FF',
-    borderWidth: 1,
     borderColor: '#D6E4FB',
   },
   resumoLista: {

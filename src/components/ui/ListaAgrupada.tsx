@@ -7,7 +7,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AppIcon, IconName } from '@/components/ui/Icons';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { Dialogo } from '@/components/ui/Dialogo';
 
 export type Tom = 'blue' | 'green' | 'amber' | 'violet' | 'coral';
@@ -168,8 +168,14 @@ const styles = StyleSheet.create({
   grupo: {
     backgroundColor: colors.surface,
     borderRadius: 24,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     overflow: 'hidden',
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 2,
   },
   linha: {
     flexDirection: 'row',

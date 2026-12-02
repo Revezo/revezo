@@ -8,7 +8,7 @@ import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { AppIcon } from '@/components/ui/Icons';
 import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 
@@ -126,7 +126,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 26,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    ...estiloCard,
+    shadowColor: '#143CAA',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 4,
   },
   icone: {
     width: 60,

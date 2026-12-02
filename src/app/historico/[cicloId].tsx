@@ -3,7 +3,7 @@
  * Fiel ao segundo mockup de Histórico fornecido pelo usuário.
  */
 
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -433,8 +433,14 @@ const styles = StyleSheet.create({
   diaCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     overflow: 'hidden',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.02,
+    shadowRadius: 8,
+    elevation: 1,
   },
   diaHeader: {
     flexDirection: 'row',

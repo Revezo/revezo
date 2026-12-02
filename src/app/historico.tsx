@@ -1,4 +1,4 @@
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
@@ -298,10 +298,15 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
     marginBottom: 14,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
+    shadowColor: '#0B1B33',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cicloCardAtivo: {
-    borderWidth: 1,
     borderColor: '#C7DDFF',
     backgroundColor: '#FFFFFF',
   },
@@ -386,7 +391,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: '#EBF0F6',
     marginTop: 10,
   },
   emptyTitle: {

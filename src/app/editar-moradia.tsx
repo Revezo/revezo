@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { Input } from '@/components/ui/Input';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors, estiloCard } from '@/constants/theme';
+import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { atualizarDadosMoradia, buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 import { Dialogo } from '@/components/ui/Dialogo';
@@ -118,7 +118,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 22,
     borderRadius: 28,
-    ...estiloCard,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   rotulo: {
