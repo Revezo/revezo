@@ -334,13 +334,18 @@ export default function DetalhesDaTarefaScreen() {
               setEnviando(true);
               const fotosAtuaisFinal = instancia.fotos || [];
               // Se não gravar (sem internet, tarefa apagada...), cai no catch e não diz que deu certo
-              await concluirInstancia(instancia.id, fotosAtuaisFinal);
+              const resultado = await concluirInstancia(instancia.id, fotosAtuaisFinal);
+              const rotuloPontos = resultado.pontosGanhos === 1 ? 'ponto' : 'pontos';
+              const mensagemSucesso = resultado.entregueComAtraso
+                ? `Tarefa finalizada com atraso. Você ganhou ${resultado.pontosGanhos} ${rotuloPontos} ` +
+                  '(metade da pontuação por atraso).'
+                : `Tarefa finalizada no prazo! Você ganhou ${resultado.pontosGanhos} ${rotuloPontos}.`;
               // A tarefa não pode mais ser trocada: cancela as propostas pendentes com ela
               cancelarTrocasPendentesDaInstancia(instancia.moradiaId, instancia.id).catch((erro) =>
                 console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
               );
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
-              Alert.alert('Sucesso!', 'Tarefa finalizada com sucesso.', [
+              Alert.alert('Sucesso!', mensagemSucesso, [
                 {
                   text: 'OK',
                   onPress: () => {

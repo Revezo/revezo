@@ -221,8 +221,9 @@ export default function RankingScreen() {
             onPress={() =>
               Alert.alert(
                 'Pontuação e Ranking',
-                'Cada tarefa concluída nesta moradia vale o peso dela em pontos. ' +
-                  'O pódio compara sua pontuação com a dos demais moradores.',
+                'Cada tarefa concluída no prazo vale o peso dela em pontos. Com atraso, ' +
+                  'vale metade do peso (divisão inteira). O pódio compara sua pontuação ' +
+                  'com a dos demais moradores.',
               )
             }
             accessibilityLabel="Ajuda sobre o Ranking"

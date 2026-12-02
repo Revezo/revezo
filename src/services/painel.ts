@@ -10,20 +10,32 @@ const UM_DIA_MS = 24 * 60 * 60 * 1000;
 /** Janela do card "Pontos em 30 dias". */
 export const DIAS_DOS_PONTOS = 30;
 
-/** Pontos de uma tarefa concluída: o peso dela. */
-function pontosDaTarefa(instancia: InstanciaTarefa): number {
-  return Math.max(0, instancia.tarefaPeso);
+/**
+ * Pontos de uma conclusão: o peso da tarefa no prazo; com atraso, metade do peso
+ * por divisão inteira (peso 5 atrasada vale 2; peso 1 atrasada vale 0).
+ */
+export function calcularPontosConclusao(peso: number, atrasada: boolean): number {
+  const pesoValido = Math.max(0, Math.floor(Number(peso) || 0));
+  return atrasada ? Math.floor(pesoValido / 2) : pesoValido;
 }
 
 /**
- * Pontos do Ranking: o peso de todas as tarefas concluídas na moradia.
+ * Pontos de uma tarefa concluída. O atraso é calculado da data de conclusão e do prazo
+ * (nada extra é gravado), então o painel, o Ranking e o aviso ao concluir sempre batem.
+ */
+function pontosDaTarefa(instancia: InstanciaTarefa): number {
+  return calcularPontosConclusao(instancia.tarefaPeso, !concluidaNoPrazo(instancia));
+}
+
+/**
+ * Pontos do Ranking: os pontos de todas as tarefas concluídas na moradia (metade nas atrasadas).
  * É calculado a partir das tarefas (e não de um contador salvo), então nunca diverge do painel.
  */
 export function pontosTotais(instancias: InstanciaTarefa[]): number {
   return instancias.filter((i) => i.status === 'concluida').reduce((soma, i) => soma + pontosDaTarefa(i), 0);
 }
 
-/** Pontos do painel: o peso das tarefas concluídas nos últimos `dias`. */
+/** Pontos do painel: os pontos das tarefas concluídas nos últimos `dias`. */
 export function pontosNoPeriodo(
   instancias: InstanciaTarefa[],
   agora: Date = new Date(),

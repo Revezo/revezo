@@ -27,6 +27,7 @@ import { auth, db } from '../firebaseConfig';
 import { Ciclo, InstanciaTarefa, StatusCiclo, StatusInstancia } from '../types/ciclo';
 import { Tarefa, inicioDaSemana, lerDiaInicioSemana } from '../types/tarefa';
 import { listarMembros } from './membros';
+import { calcularPontosConclusao, concluidaNoPrazo, estaAtrasada } from './painel';
 import {
   SEMANAS_NA_JANELA,
   SemanaAnterior,
@@ -439,23 +440,41 @@ export async function salvarFotosInstancia(instanciaId: string, fotos: string[])
  * Conclui uma ocorrência. Os pontos (Ranking e painel) saem das tarefas concluídas,
  * então não há contador para atualizar. O cadastro da tarefa não muda: vale para todas as semanas.
  */
-export async function concluirInstancia(instanciaId: string, fotos: string[] = []): Promise<void> {
+export interface ResultadoConclusao {
+  pontosGanhos: number;
+  entregueComAtraso: boolean;
+}
+
+/**
+ * Conclui a tarefa e diz quantos pontos ela rendeu: o peso no prazo, metade (divisão
+ * inteira) com atraso. Os pontos não são gravados: o painel e o Ranking os calculam
+ * da data de conclusão e do prazo, com a mesma regra.
+ */
+export async function concluirInstancia(instanciaId: string, fotos: string[] = []): Promise<ResultadoConclusao> {
   if (fotos.filter(Boolean).length < FOTOS_MINIMAS_PARA_FINALIZAR) {
     throw new Error('Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
   }
   const refInst = doc(db, 'instancias_tarefa', instanciaId);
 
-  await runTransaction(db, async (transacao) => {
+  return runTransaction(db, async (transacao) => {
     const snapInst = await transacao.get(refInst);
     // Sem isso, a tela mostraria "finalizada com sucesso" sem ter gravado nada
     if (!snapInst.exists()) throw new Error('Esta tarefa não existe mais.');
-    if (snapInst.data().status === 'concluida') return;
+    const instancia = docParaInstancia(snapInst.id, snapInst.data());
 
+    // Já concluída (outro aparelho): devolve o que ela rendeu, sem gravar de novo
+    if (instancia.status === 'concluida') {
+      const atrasada = !concluidaNoPrazo(instancia);
+      return { pontosGanhos: calcularPontosConclusao(instancia.tarefaPeso, atrasada), entregueComAtraso: atrasada };
+    }
+
+    const atrasada = estaAtrasada(instancia, new Date());
     transacao.update(refInst, {
       status: 'concluida' as StatusInstancia,
       concluidaEm: serverTimestamp(),
       fotos,
     });
+    return { pontosGanhos: calcularPontosConclusao(instancia.tarefaPeso, atrasada), entregueComAtraso: atrasada };
   });
 }
 
