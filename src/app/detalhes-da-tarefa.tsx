@@ -37,9 +37,9 @@ import { buscarMoradiaPorId } from '../services/moradia';
 import { obterUrlVisualizacaoFoto, uploadFotoComprovacao } from '../services/r2Storage';
 import { buscarTarefaPorId } from '../services/tarefas';
 import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
-import { estaAtrasada } from '../services/painel';
+import { concluidaNoPrazo, estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
-import { DESCRICAO_PADRAO, Tarefa } from '../types/tarefa';
+import { DESCRICAO_PADRAO, Tarefa, formatarDataHora } from '../types/tarefa';
 
 // ---------------------------------------------------------------------------
 // Cabeçalho: Voltar + Título Central + Status Badge (badge só após carregar)
@@ -287,8 +287,13 @@ export default function DetalhesDaTarefaScreen() {
       return;
     }
 
-    // Enquanto a tarefa não estiver concluída: apenas o morador responsável pode enviar/alterar
+    // Enquanto a tarefa não estiver concluída: apenas o morador responsável pode enviar/alterar.
+    // Os outros só olham as fotos que já foram enviadas.
     if (!ehUsuarioAssociado) {
+      if (urlFinal) {
+        setFotoVisualizando(urlFinal);
+        return;
+      }
       Alert.alert(
         'Acesso restrito',
         'Apenas o morador responsável pode enviar ou alterar fotos desta tarefa.',
@@ -461,6 +466,14 @@ export default function DetalhesDaTarefaScreen() {
           </Text>
         </View>
 
+        {/* Para conferir depois (ex.: alguém contesta): quando foi concluída e se foi no prazo */}
+        {statusAtual === 'concluida' && instancia.concluidaEm && (
+          <Text style={styles.concluidaEm}>
+            Concluída em {formatarDataHora(instancia.concluidaEm)}
+            {concluidaNoPrazo(instancia) ? ', no prazo' : ', com atraso'}
+          </Text>
+        )}
+
         {/* Grid de 3 Fotos (Placeholders / Imagens com Lápis de Edição) */}
         <View style={styles.fotosGrid}>
           {[0, 1, 2].map((idx) => {
@@ -565,7 +578,7 @@ export default function DetalhesDaTarefaScreen() {
         )}
       </ScrollView>
 
-      {/* Modal de visualização de foto em tela cheia (apenas após tarefa concluída) */}
+      {/* Foto em tela cheia: na tarefa concluída para todos; antes disso, para quem não é o responsável */}
       <Modal
         visible={fotoVisualizando !== null}
         transparent
@@ -811,6 +824,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Bold',
     fontSize: 12,
     color: '#8A98AC',
+  },
+  concluidaEm: {
+    marginTop: -4,
+    marginBottom: 10,
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: 12.5,
+    color: '#53647C',
   },
 
   // Grid de Fotos

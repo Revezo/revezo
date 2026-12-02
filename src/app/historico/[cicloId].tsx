@@ -109,20 +109,29 @@ function TarefaAccordionItem({
     : semanaEncerrada
       ? instancia.usuarioNome || 'Morador'
       : 'Oculto';
-  const horario = '18h - 22h';
+  // Fotos de comprovação: abrir a tarefa mostra cada uma em tela cheia (para conferir depois)
+  const totalFotos = instancia.fotos.filter(Boolean).length;
+  const textoFotos = totalFotos === 1 ? '1 foto' : `${totalFotos} fotos`;
 
   return (
-    <View style={styles.itemTarefaContainer}>
+    <TouchableOpacity
+      style={styles.itemTarefaContainer}
+      activeOpacity={0.7}
+      onPress={() => router.push({ pathname: '/detalhes-da-tarefa', params: { id: instancia.id } })}
+      accessibilityRole="button"
+      accessibilityHint="Abre a tarefa com as fotos de comprovação"
+    >
       <View style={styles.itemTarefaInfoCol}>
         <Text style={styles.itemTarefaTitulo}>{instancia.tarefaNome}</Text>
         <Text style={styles.itemTarefaMeta}>
-          {nomeResponsavel}   Peso {instancia.tarefaPeso}   {horario}
+          {nomeResponsavel} · Peso {instancia.tarefaPeso} · {textoFotos}
         </Text>
       </View>
 
       {/* Mesma regra das outras telas: pendente com o prazo vencido é atrasada */}
       <StatusBadgeItem status={estaAtrasada(instancia) ? 'atrasada' : instancia.status} />
-    </View>
+      <Feather name="chevron-right" size={18} color={colors.iconMuted} />
+    </TouchableOpacity>
   );
 }
 
@@ -493,7 +502,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
   },
   itemTarefaInfoCol: {
     flex: 1,
