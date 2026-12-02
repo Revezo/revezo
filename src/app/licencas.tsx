@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/Icons';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { COMPONENTES, NOMES_LICENCAS, TEXTOS_LICENCAS, TipoLicenca } from '@/constants/licencas';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 
 const TIPOS = Object.keys(NOMES_LICENCAS) as TipoLicenca[];
 
@@ -69,8 +69,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 6,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: colors.surface,
   },
   introducao: {
@@ -84,7 +83,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     marginBottom: 8,
     marginLeft: 6,
-    fontFamily: 'Manrope-ExtraBold',
+    fontFamily: 'Manrope-Bold',
     fontSize: 12,
     letterSpacing: 0.8,
     color: colors.textMuted,
@@ -125,7 +124,7 @@ const styles = StyleSheet.create({
     color: colors.blueFg,
   },
   copyright: {
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 12.5,
     lineHeight: 18,
     color: colors.textMuted,
@@ -143,7 +142,7 @@ const styles = StyleSheet.create({
   },
   textoLicenca: {
     paddingBottom: 14,
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 12.5,
     lineHeight: 19,
     color: colors.textMuted,

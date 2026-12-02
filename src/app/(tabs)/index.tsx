@@ -17,7 +17,7 @@ import { HomeSemMoradia } from '@/components/semMoradia/HomeSemMoradia';
 import { primeiroNomeDaConta } from '@/components/semMoradia/nomeDaConta';
 import { visualDaTarefa } from '@/components/tarefas/visualDaTarefa';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { PainelNotificacoes } from '@/components/home/PainelNotificacoes';
 import { usePainelSemana } from '@/components/home/usePainelSemana';
@@ -564,13 +564,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 28,
     padding: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.6)',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    elevation: 3,
+    ...estiloCard,
   },
   heroRow: {
     flexDirection: 'row',
@@ -726,14 +720,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    // Sombreamento suave e sutil
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 1.5,
+    ...estiloCard,
   },
   taskTile: {
     width: 46,
@@ -839,13 +826,7 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: 'center',
     marginTop: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    elevation: 1,
+    ...estiloCard,
   },
   emptyText: {
     fontFamily: 'Manrope-SemiBold',

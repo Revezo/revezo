@@ -22,7 +22,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard, sombraFlutuante } from '@/constants/theme';
 
 export type BottomNavTab = 'home' | 'ciclo' | 'trocas' | 'ranking' | 'perfil';
 
@@ -316,14 +316,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: '#DCE6F5',
-    // Sombra suave e fluida
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 4,
+    ...estiloCard,
+    ...sombraFlutuante,
   },
   tabSlot: {
     borderRadius: 26,

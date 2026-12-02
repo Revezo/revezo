@@ -7,7 +7,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Bloco, DocumentoLegal, RESPONSAVEL, VIGENCIA } from '@/constants/documentosLegais';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 
 function BlocoView({ bloco }: { bloco: Bloco }) {
   if (typeof bloco === 'string') return <Text style={styles.paragrafo}>{bloco}</Text>;
@@ -53,8 +53,7 @@ const styles = StyleSheet.create({
   cartao: {
     padding: 20,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: colors.surface,
   },
   vigencia: {
@@ -87,7 +86,7 @@ const styles = StyleSheet.create({
     color: colors.textDark,
   },
   paragrafo: {
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 14,
     lineHeight: 21,
     color: colors.textMuted,

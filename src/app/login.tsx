@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientHero } from '../components/ui/GradientHero';
@@ -12,6 +12,7 @@ import { LogoRevezo } from '../components/ui/Logo';
 import { colors, Spacing, typography } from '../constants/theme';
 import { useSessao } from '../contexts/SessaoContext';
 import { auth } from '../firebaseConfig';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -31,7 +32,7 @@ export default function LoginScreen() {
       await signInWithEmailAndPassword(auth, email.trim(), senha);
       // Continua carregando até a sessão chegar (efeito acima)
     } catch (erro: any) {
-      Alert.alert('Não foi possível entrar', erro.message);
+      Dialogo.alert('Não foi possível entrar', erro.message);
       setCarregando(false);
     }
   };
@@ -134,8 +135,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     paddingHorizontal: 28,
     paddingBottom: 34,
-    boxShadow: '0 -4px 12px rgba(11, 27, 51, 0.05)',
-    elevation: 5,
   },
   pillLink: {
     backgroundColor: '#EEF4FF',

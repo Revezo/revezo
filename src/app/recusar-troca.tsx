@@ -2,7 +2,6 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,10 +11,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CardComparacaoTroca, TopbarTrocas } from '@/components/trocas/TrocasUI';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarTrocaPorId, recusarTroca } from '@/services/trocas';
 import { MOTIVOS_RECUSA_NEUTROS, PropostaTroca } from '@/types/troca';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function RecusarTrocaScreen() {
   const insets = useSafeAreaInsets();
@@ -63,7 +63,7 @@ export default function RecusarTrocaScreen() {
       await recusarTroca(proposta.id, perfil.uid, motivoSelecionado);
       router.dismissTo('/trocas');
     } catch (erro: any) {
-      Alert.alert(
+      Dialogo.alert(
         'Não foi possível recusar',
         erro?.message || 'Ocorreu um erro ao recusar a proposta.',
       );
@@ -180,8 +180,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
   },
   emptyText: {
     fontFamily: 'Manrope-SemiBold',
@@ -211,8 +210,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 18,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     marginBottom: 24,
   },
   reasonCardSubtitle: {
@@ -259,11 +257,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-    shadowColor: '#C81E1E',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    elevation: 4,
   },
   btnDisabled: {
     opacity: 0.6,

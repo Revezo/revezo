@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Grupo, Linha } from '@/components/ui/ListaAgrupada';
 import { LogoRevezo } from '@/components/ui/Logo';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 
 const VERSAO_APP = Constants.expoConfig?.version ?? '1.0.0';
 const ANO = new Date().getFullYear();
@@ -16,14 +16,18 @@ export default function SobreAppScreen() {
   return (
     <TelaSecundaria titulo="Sobre o app">
       <View style={styles.identidade}>
-        <LinearGradient
-          colors={['#5BA0FF', colors.primary]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.logo}
-        >
-          <LogoRevezo color="#FFFFFF" size={50} />
-        </LinearGradient>
+        {/* Moldura branca com a sombra; o degradê vai dentro, recortado nos cantos.
+            (Degradê com borda própria vaza nos cantos e não projeta sombra no Android.) */}
+        <View style={styles.logo}>
+          <LinearGradient
+            colors={['#5BA0FF', colors.primary]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.logoDegrade}
+          >
+            <LogoRevezo color="#FFFFFF" size={50} />
+          </LinearGradient>
+        </View>
         <View style={styles.cartao}>
           <Text style={styles.nome}>Revezo</Text>
           <Text style={styles.versao}>Versão {VERSAO_APP}</Text>
@@ -53,16 +57,21 @@ const styles = StyleSheet.create({
     marginBottom: -44,
     width: 88,
     height: 88,
+    padding: 4,
     borderRadius: 26,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.45,
     shadowRadius: 14,
     elevation: 8,
+  },
+  logoDegrade: {
+    flex: 1,
+    borderRadius: 22,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cartao: {
     alignSelf: 'stretch',
@@ -70,8 +79,7 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     paddingHorizontal: 20,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: colors.surface,
     alignItems: 'center',
   },

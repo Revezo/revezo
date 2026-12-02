@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { FolhaDeslizante, FolhaDeslizanteRef } from '@/components/ui/FolhaDeslizante';
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { Input } from '@/components/ui/Input';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarSemanaEmAndamento, incluirTarefaNaSemanaAtual } from '@/services/ciclos';
 import { ehAdministrador } from '@/services/moradia';
@@ -33,6 +33,7 @@ import {
   proximoSorteioElegivel,
   validarDadosTarefa,
 } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const TIPOS: { valor: FrequenciaTipo; rotulo: string }[] = [
   { valor: 'diaria', rotulo: 'Diária' },
@@ -305,12 +306,12 @@ export default function NovaTarefaScreen() {
         if (tarefa && tarefa.moradiaId === moradiaId) {
           preencher(tarefa);
         } else {
-          Alert.alert('Tarefa não encontrada', 'Ela pode ter sido removida.');
+          Dialogo.alert('Tarefa não encontrada', 'Ela pode ter sido removida.');
           router.back();
         }
       })
       .catch(() => {
-        if (ativo) Alert.alert('Erro', 'Não foi possível carregar a tarefa.');
+        if (ativo) Dialogo.alert('Erro', 'Não foi possível carregar a tarefa.');
       })
       .finally(() => {
         if (ativo) setCarregando(false);
@@ -402,7 +403,7 @@ export default function NovaTarefaScreen() {
 
   const salvar = async () => {
     if (erros.length > 0) {
-      Alert.alert('Revise o formulário', erros.join('\n'));
+      Dialogo.alert('Revise o formulário', erros.join('\n'));
       return;
     }
 
@@ -412,11 +413,11 @@ export default function NovaTarefaScreen() {
         await atualizarTarefa(perfil, id, dados);
         voltar();
         if (mudouDescricao && !mudouResto) {
-          Alert.alert('Descrição atualizada', 'A nova descrição já aparece nas tarefas desta semana.');
+          Dialogo.alert('Descrição atualizada', 'A nova descrição já aparece nas tarefas desta semana.');
         } else if (mudouDescricao) {
-          Alert.alert('Tarefa atualizada', `A descrição já mudou. O resto vale a partir de ${quandoValem}.`);
+          Dialogo.alert('Tarefa atualizada', `A descrição já mudou. O resto vale a partir de ${quandoValem}.`);
         } else if (mudouResto) {
-          Alert.alert('Tarefa atualizada', `As mudanças valem a partir de ${quandoValem}.`);
+          Dialogo.alert('Tarefa atualizada', `As mudanças valem a partir de ${quandoValem}.`);
         }
         return;
       }
@@ -439,7 +440,7 @@ export default function NovaTarefaScreen() {
           });
         } catch {
           voltar();
-          Alert.alert(
+          Dialogo.alert(
             'Tarefa cadastrada',
             `"${confirmacao.nome}" foi cadastrada, mas não deu para incluí-la nesta semana. ` +
               `Ela entra no sorteio de ${formatarDataHora(confirmacao.proximoSorteio)}.`,
@@ -449,7 +450,7 @@ export default function NovaTarefaScreen() {
       }
 
       voltar();
-      Alert.alert(
+      Dialogo.alert(
         'Tarefa cadastrada',
         incluidas > 0
           ? `"${confirmacao.nome}" já entrou nesta semana (${incluidas} ${incluidas === 1 ? 'vez' : 'vezes'}) ` +
@@ -457,7 +458,7 @@ export default function NovaTarefaScreen() {
           : `"${confirmacao.nome}" entra no sorteio de ${formatarDataHora(confirmacao.proximoSorteio)}.`,
       );
     } catch (erro) {
-      Alert.alert(
+      Dialogo.alert(
         editando ? 'Não foi possível salvar' : 'Não foi possível cadastrar',
         erro instanceof Error ? erro.message : 'Tente novamente.',
       );
@@ -468,7 +469,7 @@ export default function NovaTarefaScreen() {
 
   const confirmarRemocao = () => {
     if (!id) return;
-    Alert.alert('Remover tarefa', `"${nome.trim()}" deixa de entrar nos próximos sorteios.`, [
+    Dialogo.alert('Remover tarefa', `"${nome.trim()}" deixa de entrar nos próximos sorteios.`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Remover',
@@ -479,7 +480,7 @@ export default function NovaTarefaScreen() {
             await excluirTarefa(perfil, id);
             router.back();
           } catch (erro) {
-            Alert.alert('Não foi possível remover', erro instanceof Error ? erro.message : 'Tente novamente.');
+            Dialogo.alert('Não foi possível remover', erro instanceof Error ? erro.message : 'Tente novamente.');
           } finally {
             setRemovendo(false);
           }
@@ -834,8 +835,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 22,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: colors.surface,
   },
   cartaoSeguinte: {
@@ -1148,11 +1148,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 1,
   },
   contadorBotaoApagado: {
     opacity: 0.45,
@@ -1201,6 +1196,7 @@ const styles = StyleSheet.create({
   // Resumo
   resumo: {
     backgroundColor: '#F2F7FF',
+    borderWidth: 1,
     borderColor: '#D6E4FB',
   },
   resumoLista: {

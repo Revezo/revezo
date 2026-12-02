@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
@@ -17,6 +17,7 @@ import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
 import { atualizarInicioSemana, buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 import { DiaInicioSemana } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const COR_PERIGO_TEXTO = '#8C3324';
 
@@ -75,7 +76,7 @@ export default function PerfilScreen() {
   // O dia vale para a moradia toda; a semana em andamento continua até o fim
   const escolherInicioSemana = () => {
     if (!perfil) return;
-    Alert.alert(
+    Dialogo.alert(
       'Início da semana',
       'O sorteio semanal acontece neste dia, às 8h. A troca vale a partir da próxima semana.',
       [
@@ -87,7 +88,7 @@ export default function PerfilScreen() {
               await atualizarInicioSemana(perfil, dia);
               await recarregarPerfil();
             } catch (erro: any) {
-              Alert.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
+              Dialogo.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
             }
           },
         })),
@@ -97,7 +98,7 @@ export default function PerfilScreen() {
   };
 
   const confirmarSaida = () => {
-    Alert.alert('Sair da conta', 'Deseja mesmo sair da sua conta?', [
+    Dialogo.alert('Sair da conta', 'Deseja mesmo sair da sua conta?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: () => signOut(auth) },
     ]);
@@ -366,11 +367,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
   },
   btnWhiteText: {
     fontFamily: 'Manrope-Bold',

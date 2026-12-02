@@ -3,7 +3,6 @@ import { Redirect, router } from 'expo-router';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   StyleSheet,
   Text,
   TextInput,
@@ -18,9 +17,10 @@ import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
 import { FolhaFotoPerfil } from '@/components/perfil/FolhaFotoPerfil';
 import { useTrocarFotoPerfil } from '@/components/perfil/useTrocarFotoPerfil';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { atualizarNomeEApelido, solicitarTrocaDeEmail } from '@/services/perfil';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Campo do formulário
@@ -101,7 +101,7 @@ export default function MeuPerfilScreen() {
       }
       if (emailMudou) {
         await solicitarTrocaDeEmail(usuario, email);
-        Alert.alert(
+        Dialogo.alert(
           'Confirme seu novo e-mail',
           `Enviamos um link de confirmação para ${email.trim()}. ` +
             'O e-mail da conta só muda depois que você abrir o link.',
@@ -335,11 +335,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
   },
   btnTrocarFotoText: {
     fontFamily: 'Manrope-Bold',
@@ -352,16 +347,10 @@ const styles = StyleSheet.create({
     marginTop: 24,
     backgroundColor: colors.surface,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     paddingHorizontal: 18,
     paddingTop: 20,
     paddingBottom: 6,
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    elevation: 3,
   },
   campo: {
     marginBottom: 16,
@@ -445,11 +434,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    elevation: 4,
   },
   btnSalvarDesabilitado: {
     opacity: 0.55,

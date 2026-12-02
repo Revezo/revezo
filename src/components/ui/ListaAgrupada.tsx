@@ -4,10 +4,11 @@
  */
 
 import React from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AppIcon, IconName } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export type Tom = 'blue' | 'green' | 'amber' | 'violet' | 'coral';
 
@@ -21,7 +22,7 @@ const CORES_DO_TOM: Record<Tom, { bg: string; fg: string }> = {
 
 /** Aviso para as opções que ainda serão desenvolvidas. */
 export function avisarEmBreve(titulo: string) {
-  Alert.alert(titulo, 'Esta funcionalidade será disponibilizada em breve.');
+  Dialogo.alert(titulo, 'Esta funcionalidade será disponibilizada em breve.');
 }
 
 export function Tile({ icone, tom }: { icone: IconName; tom: Tom }) {
@@ -167,14 +168,8 @@ const styles = StyleSheet.create({
   grupo: {
     backgroundColor: colors.surface,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     overflow: 'hidden',
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 2,
   },
   linha: {
     flexDirection: 'row',

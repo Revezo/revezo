@@ -88,7 +88,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 36,
     paddingTop: 34,
     paddingHorizontal: medidas.margemTela,
-    boxShadow: '0 -10px 30px -12px rgba(16, 48, 176, 0.25)',
   },
   titulo: {
     ...typography.titleExtraBold,

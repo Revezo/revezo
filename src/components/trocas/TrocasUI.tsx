@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 
 const DIAS_SEMANA_COMPLETOS = [
   'Domingo',
@@ -247,14 +247,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     marginBottom: 18,
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    elevation: 1,
   },
   compLabel: {
     fontFamily: 'Manrope-Bold',
@@ -345,8 +339,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     marginBottom: 28,
   },
   summaryHeader: {
@@ -416,11 +409,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 4,
   },
   primaryBtnText: {
     fontFamily: 'Sora-Bold',

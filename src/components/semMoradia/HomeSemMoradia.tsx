@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { saudacao } from '@/services/painel';
 
 import { AcoesSemMoradia } from './AcoesSemMoradia';
@@ -98,13 +98,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 28,
     padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.6)',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    elevation: 3,
+    ...estiloCard,
   },
   heroTile: {
     width: 48,

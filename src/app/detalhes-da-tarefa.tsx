@@ -8,7 +8,7 @@
  * - Edição de fotos via ícone de lápis com substituição no bucket.
  */
 
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -17,7 +17,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   ScrollView,
   StyleSheet,
@@ -40,6 +39,7 @@ import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
 import { concluidaNoPrazo, estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
 import { DESCRICAO_PADRAO, Tarefa, formatarDataHora } from '../types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Cabeçalho: Voltar + Título Central + Status Badge (badge só após carregar)
@@ -203,7 +203,7 @@ export default function DetalhesDaTarefaScreen() {
     try {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
-        Alert.alert(
+        Dialogo.alert(
           'Permissão necessária',
           'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
         );
@@ -264,7 +264,7 @@ export default function DetalhesDaTarefaScreen() {
         return copia;
       });
       console.error('Erro no upload de foto para R2:', err);
-      Alert.alert(
+      Dialogo.alert(
         'Erro ao enviar foto',
         err?.message || 'Falha ao salvar a imagem no Cloudflare R2.',
       );
@@ -294,7 +294,7 @@ export default function DetalhesDaTarefaScreen() {
         setFotoVisualizando(urlFinal);
         return;
       }
-      Alert.alert(
+      Dialogo.alert(
         'Acesso restrito',
         'Apenas o morador responsável pode enviar ou alterar fotos desta tarefa.',
       );
@@ -307,7 +307,7 @@ export default function DetalhesDaTarefaScreen() {
       capturarFoto(indice);
       return;
     }
-    Alert.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
+    Dialogo.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Tirar nova foto', onPress: () => capturarFoto(indice) },
     ]);
@@ -318,16 +318,16 @@ export default function DetalhesDaTarefaScreen() {
     if (!instancia) return;
 
     if (instancia.status === 'concluida') {
-      Alert.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
+      Dialogo.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
       return;
     }
 
     if (fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) {
-      Alert.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
+      Dialogo.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
       return;
     }
 
-    Alert.alert(
+    Dialogo.alert(
       'Finalizar Tarefa',
       'Deseja registrar e marcar esta tarefa como finalizada?',
       [
@@ -350,7 +350,7 @@ export default function DetalhesDaTarefaScreen() {
                 console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
               );
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida' } : null));
-              Alert.alert('Sucesso!', mensagemSucesso, [
+              Dialogo.alert('Sucesso!', mensagemSucesso, [
                 {
                   text: 'OK',
                   onPress: () => {
@@ -359,7 +359,7 @@ export default function DetalhesDaTarefaScreen() {
                 },
               ]);
             } catch (err: any) {
-              Alert.alert('Erro ao finalizar tarefa', err?.message || 'Tente novamente.');
+              Dialogo.alert('Erro ao finalizar tarefa', err?.message || 'Tente novamente.');
             } finally {
               setEnviando(false);
             }
@@ -625,8 +625,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     padding: 22,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
   },
@@ -733,13 +732,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     padding: 22,
-    borderWidth: 1,
-    borderColor: '#EEF2F6',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
+    ...estiloCard,
     marginBottom: 24,
   },
   cardTitle: {
@@ -866,11 +859,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 3,
   },
   fotoLoadingContainer: {
     alignItems: 'center',
@@ -894,8 +882,7 @@ const styles = StyleSheet.create({
   avisoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#EEF2F6',
+    ...estiloCard,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -921,11 +908,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#2B7FFF',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
   },
   botaoEnviarDesabilitado: {
     opacity: 0.5,

@@ -43,11 +43,6 @@ const styles = StyleSheet.create({
   primario: {
     backgroundColor: cores.primaria,
     // Brilho azul sob o botão, como no protótipo (deslocamento 8, desfoque ~16, opacidade ~25%).
-    shadowColor: cores.primaria,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
   },
   secundario: {
     backgroundColor: cores.branco,

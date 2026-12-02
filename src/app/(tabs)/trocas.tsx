@@ -3,7 +3,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   NativeScrollEvent,
   NativeSyntheticEvent,
   RefreshControl,
@@ -25,10 +24,11 @@ import {
 } from '@/components/trocas/TrocasUI';
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { listarTrocasDoUsuario } from '@/services/trocas';
 import { PropostaTroca, StatusTroca } from '@/types/troca';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Cards
@@ -258,7 +258,7 @@ export default function TrocasScreen() {
           title="Trocas"
           onBack={voltar}
           onHelp={() =>
-            Alert.alert(
+            Dialogo.alert(
               'Trocas Cegas',
               'Você pode propor trocar uma tarefa sua pendente por outra do ciclo atual. ' +
                 'As identidades dos moradores permanecem ocultas em todas as etapas.',
@@ -464,13 +464,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    elevation: 2,
+    ...estiloCard,
   },
   cardTopMetaRow: {
     flexDirection: 'row',
@@ -714,8 +708,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 28,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
   },
   emptyTitle: {
     fontFamily: 'Sora-Bold',
@@ -749,11 +742,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    elevation: 5,
   },
   ctaBtnText: {
     fontFamily: 'Sora-Bold',

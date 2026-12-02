@@ -1,10 +1,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import type { AcaoFoto } from '@/components/perfil/FolhaFotoPerfil';
 import { useSessao } from '@/contexts/SessaoContext';
 import { removerFotoPerfil, salvarFotoPerfil } from '@/services/perfil';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 type Origem = Exclude<AcaoFoto, 'remover'>;
 
@@ -29,7 +30,7 @@ export function useTrocarFotoPerfil() {
     if (origem === 'camera') {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
-        Alert.alert('Permissão necessária', 'Permita o acesso à câmera para tirar sua foto de perfil.');
+        Dialogo.alert('Permissão necessária', 'Permita o acesso à câmera para tirar sua foto de perfil.');
         return null;
       }
       const resultado = await ImagePicker.launchCameraAsync({
@@ -41,7 +42,7 @@ export function useTrocarFotoPerfil() {
 
     const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissao.granted) {
-      Alert.alert('Permissão necessária', 'Permita o acesso às fotos para escolher sua foto de perfil.');
+      Dialogo.alert('Permissão necessária', 'Permita o acesso às fotos para escolher sua foto de perfil.');
       return null;
     }
     const resultado = await ImagePicker.launchImageLibraryAsync(OPCOES_RECORTE);
@@ -58,7 +59,7 @@ export function useTrocarFotoPerfil() {
       await recarregarPerfil();
     } catch (erro) {
       console.warn('Falha ao trocar a foto de perfil:', erro);
-      Alert.alert('Não foi possível trocar a foto', 'Verifique sua conexão e tente novamente.');
+      Dialogo.alert('Não foi possível trocar a foto', 'Verifique sua conexão e tente novamente.');
     } finally {
       setEnviando(false);
     }
@@ -72,7 +73,7 @@ export function useTrocarFotoPerfil() {
       await recarregarPerfil();
     } catch (erro) {
       console.warn('Falha ao remover a foto de perfil:', erro);
-      Alert.alert('Não foi possível remover a foto', 'Verifique sua conexão e tente novamente.');
+      Dialogo.alert('Não foi possível remover a foto', 'Verifique sua conexão e tente novamente.');
     } finally {
       setEnviando(false);
     }

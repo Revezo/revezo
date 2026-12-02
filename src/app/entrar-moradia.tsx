@@ -10,7 +10,6 @@ import { entrarMoradiaComCodigo } from '@/services/moradia';
 import { irParaHome } from '@/components/navigation/irParaHome';
 import React, { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -19,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function EntrarMoradiaScreen() {
   const insets = useSafeAreaInsets();
@@ -38,7 +38,7 @@ export default function EntrarMoradiaScreen() {
 
     const usuarioAtual = auth.currentUser;
     if (!usuarioAtual) {
-      Alert.alert('Erro', 'Você precisa estar logado para entrar em uma moradia.');
+      Dialogo.alert('Erro', 'Você precisa estar logado para entrar em uma moradia.');
       return;
     }
 

@@ -1,11 +1,10 @@
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -21,6 +20,7 @@ import {
   ultimoDiaDoCiclo,
 } from '../services/ciclos';
 import { Ciclo } from '../types/ciclo';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const MESES_ABREV = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -138,7 +138,7 @@ export default function HistoricoListaScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Histórico de Ciclos',
                 'Veja o progresso e as tarefas de cada semana do mês. ' + 
                 'Toque em um ciclo para ver o detalhamento dia a dia.',
@@ -298,15 +298,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    elevation: 2,
+    ...estiloCard,
   },
   cicloCardAtivo: {
+    borderWidth: 1,
     borderColor: '#C7DDFF',
     backgroundColor: '#FFFFFF',
   },
@@ -391,8 +386,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     marginTop: 10,
   },
   emptyTitle: {

@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { compartilharCodigoConvite, copiarCodigoConvite } from '@/components/convite/acoesConvite';
 import { AppIcon } from '@/components/ui/Icons';
 import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador, gerarNovoCodigoConvite } from '@/services/moradia';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const PASSOS = [
   'Envie o código para quem vai morar com você',
@@ -43,7 +44,7 @@ export default function ConviteMoradiaScreen() {
   }, [moradiaId]);
 
   const gerarNovo = () => {
-    Alert.alert('Gerar novo código', 'O código atual deixa de funcionar. Quem já entrou continua na moradia.', [
+    Dialogo.alert('Gerar novo código', 'O código atual deixa de funcionar. Quem já entrou continua na moradia.', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Gerar',
@@ -54,7 +55,7 @@ export default function ConviteMoradiaScreen() {
             const codigo = await gerarNovoCodigoConvite(perfil);
             setMoradia((atual) => (atual ? { ...atual, codigo } : atual));
           } catch (e) {
-            Alert.alert('Não foi possível gerar', e instanceof Error ? e.message : 'Tente novamente.');
+            Dialogo.alert('Não foi possível gerar', e instanceof Error ? e.message : 'Tente novamente.');
           } finally {
             setGerando(false);
           }
@@ -153,14 +154,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: colors.line,
+    ...estiloCard,
     backgroundColor: colors.surface,
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.15,
-    shadowRadius: 18,
-    elevation: 4,
   },
   moradia: {
     fontFamily: 'Manrope-Bold',
@@ -206,11 +201,6 @@ const styles = StyleSheet.create({
   },
   botaoPrimario: {
     backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 6,
   },
   pressionado: {
     opacity: 0.85,

@@ -6,14 +6,13 @@
 
 import { AbaSemMoradia } from '@/components/semMoradia/AbaSemMoradia';
 import { AppIcon } from '@/components/ui/Icons';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -32,6 +31,7 @@ import {
 import { estaAtrasada, venceNoDiaPrevisto } from '@/services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
 import { DIAS_SEMANA } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -286,7 +286,7 @@ export default function CiclosScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Sobre os Ciclos',
                 'Toda semana o Revezo sorteia as tarefas entre os moradores. Quem recebeu menos ' +
                 'peso nas últimas 4 semanas recebe primeiro, para a carga ficar equilibrada.',
@@ -403,18 +403,12 @@ const styles = StyleSheet.create({
   // Botão Acessar Histórico
   btnAcessarHistorico: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#3D84FA',
+    ...estiloCard,
     borderRadius: 24,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
-    shadowColor: '#3D84FA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 1,
   },
   btnAcessarHistoricoTexto: {
     fontFamily: 'Sora-Bold',
@@ -493,13 +487,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 18,
     marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.03,
-    shadowRadius: 8,
-    elevation: 2,
+    ...estiloCard,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -615,8 +603,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 32,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     marginTop: 10,
   },
   emptyTitle: {

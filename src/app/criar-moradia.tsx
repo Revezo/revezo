@@ -7,7 +7,8 @@ import { auth } from '@/firebaseConfig';
 import { criarMoradiaComoAdmin } from '@/services/moradia';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function CriarMoradiaScreen() {
   const router = useRouter();
@@ -19,13 +20,13 @@ export default function CriarMoradiaScreen() {
 
   async function handleCriarMoradia() {
     if (!nome.trim()) {
-      Alert.alert('Atenção', 'O nome da moradia é obrigatório!');
+      Dialogo.alert('Atenção', 'O nome da moradia é obrigatório!');
       return;
     }
 
     const usuarioAtual = auth.currentUser;
     if (!usuarioAtual) {
-      Alert.alert('Erro', 'Você precisa estar logado para criar uma moradia.');
+      Dialogo.alert('Erro', 'Você precisa estar logado para criar uma moradia.');
       return;
     }
 
@@ -40,7 +41,7 @@ export default function CriarMoradiaScreen() {
       });
       
     } catch (erro: any) {
-      Alert.alert('Erro', erro.message || 'Não foi possível criar a moradia. Tente novamente.');
+      Dialogo.alert('Erro', erro.message || 'Não foi possível criar a moradia. Tente novamente.');
     } finally {
       setCarregando(false);
     }

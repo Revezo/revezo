@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { IdentidadeMorador } from '@/components/moradores/IdentidadeMorador';
 import { useMembros } from '@/components/moradores/useMembros';
@@ -7,10 +7,11 @@ import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { AppIcon } from '@/components/ui/Icons';
 import { Grupo, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria, voltarParaPerfil } from '@/components/ui/TelaSecundaria';
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Membro, salvarParticipacaoNoSorteio } from '@/services/membros';
 import { descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 interface LinhaMoradorProps {
   membro: Membro;
@@ -63,16 +64,16 @@ export default function GestaoMoradoresScreen() {
 
   const salvar = async () => {
     if (participantes === 0) {
-      Alert.alert('Ninguém no sorteio', 'Deixe pelo menos um morador participando dos sorteios.');
+      Dialogo.alert('Ninguém no sorteio', 'Deixe pelo menos um morador participando dos sorteios.');
       return;
     }
     setSalvando(true);
     try {
       await salvarParticipacaoNoSorteio(perfil, alteracoes);
       voltarParaPerfil();
-      Alert.alert('Alterações salvas', 'Elas valem a partir do próximo sorteio.');
+      Dialogo.alert('Alterações salvas', 'Elas valem a partir do próximo sorteio.');
     } catch (e) {
-      Alert.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
+      Dialogo.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
     } finally {
       setSalvando(false);
     }
@@ -148,11 +149,7 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     borderRadius: 26,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    shadowColor: '#143CAA',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    elevation: 4,
+    ...estiloCard,
   },
   resumoRotulo: {
     flexDirection: 'row',

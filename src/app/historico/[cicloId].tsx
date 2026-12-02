@@ -3,7 +3,7 @@
  * Fiel ao segundo mockup de Histórico fornecido pelo usuário.
  */
 
-import { colors } from '@/constants/theme';
+import { colors, estiloCard } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -11,7 +11,6 @@ import { doc, getDoc } from 'firebase/firestore';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +22,7 @@ import { db } from '../../firebaseConfig';
 import { buscarInstanciasDoCiclo, docParaCiclo, ultimoDiaDoCiclo } from '../../services/ciclos';
 import { estaAtrasada } from '../../services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '../../types/ciclo';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Helpers de datas e dias
@@ -268,7 +268,7 @@ export default function HistoricoCicloDetalheScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Visão Semanal',
                 'Nesta tela você confere as tarefas distribuídas em cada dia da semana e o status de finalização.',
               )
@@ -433,14 +433,8 @@ const styles = StyleSheet.create({
   diaCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#EBF0F6',
+    ...estiloCard,
     overflow: 'hidden',
-    shadowColor: '#0B1B33',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.02,
-    shadowRadius: 8,
-    elevation: 1,
   },
   diaHeader: {
     flexDirection: 'row',
