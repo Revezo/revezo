@@ -27,7 +27,9 @@ import {
   ROTULOS_PESO,
   Tarefa,
   descreverFrequencia,
+  descreverSorteioNaFrase,
   formatarDataHora,
+  proximoSorteio,
   proximoSorteioElegivel,
   validarDadosTarefa,
 } from '@/types/tarefa';
@@ -48,6 +50,12 @@ const ATALHOS_DE_DIAS: { rotulo: string; dias: number[] }[] = [
   { rotulo: 'Seg a sex', dias: [1, 2, 3, 4, 5] },
   { rotulo: 'Fim de semana', dias: [0, 6] },
 ];
+
+/** Frequência no mesmo formato que o formulário monta (dias da semana em ordem), para comparar. */
+function normalizarFrequencia(frequencia: Frequencia): Frequencia {
+  if (frequencia.tipo !== 'semanal') return frequencia;
+  return { tipo: 'semanal', parametros: { diasSemana: [...frequencia.parametros.diasSemana].sort((a, b) => a - b) } };
+}
 
 function mesmosDias(a: number[], b: number[]): boolean {
   return a.length === b.length && b.every((dia) => a.includes(dia));
@@ -269,8 +277,12 @@ export default function NovaTarefaScreen() {
   const [semana, setSemana] = useState<Ciclo | null>(null);
   const [incluirNestaSemana, setIncluirNestaSemana] = useState(false);
 
+  // Na edição: como a tarefa estava, para saber o que mudou (a descrição vale na hora; o resto, no próximo sorteio)
+  const [original, setOriginal] = useState<Tarefa | null>(null);
+
   /** Preenche o formulário com os dados da tarefa que está sendo editada. */
   const preencher = (tarefa: Tarefa) => {
+    setOriginal(tarefa);
     setNome(tarefa.nome);
     setDescricao(tarefa.descricao ?? '');
     setTipo(tarefa.frequencia.tipo);
@@ -377,6 +389,17 @@ export default function NovaTarefaScreen() {
     else router.replace('/');
   };
 
+  // O que a edição muda: a descrição aparece na hora; o resto fica para o próximo sorteio
+  const mudouDescricao = !!original && (original.descricao ?? '') !== (dados.descricao ?? '');
+  const mudouResto =
+    !!original &&
+    (original.nome.trim() !== dados.nome.trim() ||
+      original.pesoDificuldade !== dados.pesoDificuldade ||
+      original.prazoConclusaoDias !== dados.prazoConclusaoDias ||
+      original.janelaAntecedenciaHoras !== dados.janelaAntecedenciaHoras ||
+      JSON.stringify(normalizarFrequencia(original.frequencia)) !== JSON.stringify(dados.frequencia));
+  const quandoValem = descreverSorteioNaFrase(proximoSorteio(new Date(), perfil?.inicioSemana));
+
   const salvar = async () => {
     if (erros.length > 0) {
       Alert.alert('Revise o formulário', erros.join('\n'));
@@ -388,7 +411,13 @@ export default function NovaTarefaScreen() {
       if (editando) {
         await atualizarTarefa(perfil, id, dados);
         voltar();
-        Alert.alert('Tarefa atualizada', 'As mudanças valem a partir do próximo sorteio.');
+        if (mudouDescricao && !mudouResto) {
+          Alert.alert('Descrição atualizada', 'A nova descrição já aparece nas tarefas desta semana.');
+        } else if (mudouDescricao) {
+          Alert.alert('Tarefa atualizada', `A descrição já mudou. O resto vale a partir de ${quandoValem}.`);
+        } else if (mudouResto) {
+          Alert.alert('Tarefa atualizada', `As mudanças valem a partir de ${quandoValem}.`);
+        }
         return;
       }
 
@@ -741,7 +770,11 @@ export default function NovaTarefaScreen() {
           )}
           <LinhaResumo icone="calendar" destaque>
             {editando
-              ? 'As mudanças valem a partir do próximo sorteio'
+              ? mudouDescricao && !mudouResto
+                ? 'A nova descrição muda na hora, já nesta semana'
+                : mudouDescricao
+                  ? `A descrição muda na hora; o resto vale a partir de ${quandoValem}`
+                  : `Suas edições valem a partir de ${quandoValem}, exceto a descrição, que muda na hora`
               : entraNestaSemana
                 ? 'Entra já nesta semana e segue nos sorteios seguintes'
                 : `Entra no sorteio de ${formatarDataHora(sorteio)}`}

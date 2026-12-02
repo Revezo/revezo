@@ -147,6 +147,15 @@ export function descreverDiaDoSorteio(sorteio: Date): string {
   return `${NOMES_DOS_DIAS[sorteio.getDay()]}, às ${hora}h${min !== '00' ? min : ''}`;
 }
 
+const DIAS_CURTOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** Para usar no meio de uma frase. Ex.: "segunda, às 8h" (ou "8h30" quando há minutos). */
+export function descreverSorteioNaFrase(sorteio: Date): string {
+  const min = sorteio.getMinutes();
+  const hora = `${sorteio.getHours()}h${min ? String(min).padStart(2, '0') : ''}`;
+  return `${DIAS_CURTOS[sorteio.getDay()]}, às ${hora}`;
+}
+
 export function descreverFrequencia(frequencia: Frequencia): string {
   switch (frequencia.tipo) {
     case 'diaria': {
