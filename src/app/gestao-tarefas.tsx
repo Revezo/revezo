@@ -12,7 +12,7 @@ import { listarTarefas } from '@/services/tarefas';
 import {
   PESO_MAXIMO,
   Tarefa,
-  descreverDiaDoSorteio,
+  descreverSorteioNaFrase,
   descreverFrequencia,
   proximoSorteio,
 } from '@/types/tarefa';
@@ -69,8 +69,10 @@ export default function GestaoTarefasScreen() {
       <View style={styles.aviso}>
         <Tile icone="calendar" tom="blue" />
         <View style={styles.avisoTexto}>
-          <Text style={styles.avisoTitulo}>As mudanças valem a partir do próximo sorteio</Text>
-          <Text style={styles.avisoSub}>{descreverDiaDoSorteio(proximoSorteio(new Date(), perfil?.inicioSemana))}</Text>
+          <Text style={styles.avisoTitulo}>
+            Suas edições valem a partir de {descreverSorteioNaFrase(proximoSorteio(new Date(), perfil?.inicioSemana))}
+          </Text>
+          <Text style={styles.avisoSub}>Exceto a descrição, que atualiza na hora.</Text>
         </View>
       </View>
 

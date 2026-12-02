@@ -25,7 +25,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebaseConfig';
 import { Ciclo, InstanciaTarefa, StatusCiclo, StatusInstancia } from '../types/ciclo';
-import { inicioDaSemana, lerDiaInicioSemana } from '../types/tarefa';
+import { Tarefa, inicioDaSemana, lerDiaInicioSemana } from '../types/tarefa';
 import { listarMembros } from './membros';
 import {
   SEMANAS_NA_JANELA,
@@ -34,6 +34,7 @@ import {
   distribuirOcorrencias,
   fimDoDia,
   gerarOcorrencias,
+  ocorrenciasNoRestoDaSemana,
 } from './motorRotacao';
 import { listarTarefas } from './tarefas';
 
@@ -349,6 +350,67 @@ export async function garantirSemanaAtual(moradiaId: string, agora: Date = new D
   });
 
   return docParaCiclo(cicloId, existente ?? { ...dadosCiclo, geradoEm: Timestamp.fromDate(agora) });
+}
+
+/** Semana em andamento da moradia, sem gerar o sorteio. */
+export async function buscarSemanaEmAndamento(moradiaId: string, agora: Date = new Date()): Promise<Ciclo | null> {
+  const ciclos = await listarCiclos(moradiaId);
+  return ciclos.find((c) => c.tipo === 'semanal' && c.inicioCiclo <= agora && agora < c.fimCiclo) ?? null;
+}
+
+/**
+ * Coloca uma tarefa recém-cadastrada nos dias que ainda faltam da semana em andamento.
+ * As ocorrências são distribuídas como no sorteio (as mais pesadas para quem está com
+ * menos carga), contando o que cada morador já recebeu nesta semana. Só o admin cria
+ * ocorrências fora da geração da semana. Devolve quantas ocorrências entraram.
+ */
+export async function incluirTarefaNaSemanaAtual(
+  moradiaId: string,
+  tarefa: Tarefa,
+  agora: Date = new Date(),
+): Promise<number> {
+  const semana = await buscarSemanaEmAndamento(moradiaId, agora);
+  // Sem semana sorteada, a tarefa entra no sorteio que a gerar
+  if (!semana) return 0;
+
+  const ocorrencias = ocorrenciasNoRestoDaSemana(tarefa, semana.inicioCiclo, semana.fimCiclo, agora);
+  if (ocorrencias.length === 0) return 0;
+
+  const [membros, daSemana] = await Promise.all([
+    listarMembros(moradiaId),
+    buscarInstanciasDoCiclo(moradiaId, semana.id),
+  ]);
+  const participantes = membros
+    .filter((m) => m.participaDoSorteio)
+    .map((m) => ({ uid: m.uid, nome: m.nome }));
+  if (participantes.length === 0) return 0;
+
+  const carga: Record<string, number> = {};
+  for (const inst of daSemana) carga[inst.usuarioId] = (carga[inst.usuarioId] ?? 0) + inst.tarefaPeso;
+
+  const atribuicoes = distribuirOcorrencias(ocorrencias, participantes, carga);
+  const lote = writeBatch(db);
+  atribuicoes.forEach((a, indice) => {
+    lote.set(doc(db, 'instancias_tarefa', `${semana.id}_${tarefa.id}_${indice}`), {
+      cicloId: semana.id,
+      numeroCiclo: semana.numeroCiclo,
+      tarefaId: a.tarefaId,
+      tarefaNome: a.tarefaNome,
+      tarefaPeso: a.tarefaPeso,
+      moradiaId,
+      usuarioId: a.usuarioId,
+      usuarioNome: a.usuarioNome,
+      status: 'pendente' as StatusInstancia,
+      fotos: [],
+      atribuidaEm: serverTimestamp(),
+      concluidaEm: null,
+      dataPrevista: Timestamp.fromDate(a.dataPrevista),
+      prazoFim: Timestamp.fromDate(a.prazoFim),
+      ...(a.descricao ? { descricao: a.descricao } : {}),
+    });
+  });
+  await lote.commit();
+  return atribuicoes.length;
 }
 
 /** Ocorrências da semana atual (gera a semana se preciso). */

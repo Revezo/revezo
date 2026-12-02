@@ -39,11 +39,7 @@ import { buscarTarefaPorId } from '../services/tarefas';
 import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
 import { estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
-import { Tarefa } from '../types/tarefa';
-
-const DESCRICAO_PADRAO =
-  'Executar todas as atividades relacionadas a esta tarefa com zelo, ' +
-  'garantindo o bom convívio e a organização da moradia.';
+import { DESCRICAO_PADRAO, Tarefa } from '../types/tarefa';
 
 // ---------------------------------------------------------------------------
 // Cabeçalho: Voltar + Título Central + Status Badge (badge só após carregar)
@@ -174,11 +170,11 @@ export default function DetalhesDaTarefaScreen() {
     return end ? `${nome}, ${end}` : nome;
   }, [moradiaInfo, perfil]);
 
-  // Descrição da tarefa
+  // Descrição: a atual da tarefa (uma edição aparece na hora, inclusive na semana em andamento);
+  // se a tarefa foi removida, a que a ocorrência guardou no sorteio; sem nenhuma, o texto padrão
   const descricaoExibida = useMemo(() => {
-    if (instancia?.descricao) return instancia.descricao;
-    if (tarefaOrigem?.descricao) return tarefaOrigem.descricao;
-    return DESCRICAO_PADRAO;
+    if (tarefaOrigem) return tarefaOrigem.descricao || DESCRICAO_PADRAO;
+    return instancia?.descricao || DESCRICAO_PADRAO;
   }, [instancia, tarefaOrigem]);
 
   // Formatação da janela de execução
