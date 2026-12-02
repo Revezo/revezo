@@ -21,7 +21,9 @@ export default function CadastroScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
-  const [termsAccepted, setTermsAccepted] = useState(true);
+  // A LGPD pede um aceite ativo: a caixa começa desmarcada
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const alternarAceite = () => setTermsAccepted((aceito) => !aceito);
   const [carregando, setCarregando] = useState(false);
   const { usuario } = useSessao();
 
@@ -116,21 +118,35 @@ export default function CadastroScreen() {
               secureTextEntry 
             />
 
-            <TouchableOpacity 
-              style={styles.checkContainer} 
-              onPress={() => setTermsAccepted(!termsAccepted)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.box, termsAccepted && styles.boxChecked]}>
-                {termsAccepted && <Feather name="check" size={14} color={colors.textWhite} />}
-              </View>
-              <Text style={styles.checkText}>
-                Estou de acordo com os 
-                <Text style={styles.linkBold}> Termos de Uso </Text>
-                 e 
-                <Text style={styles.linkBold}> Políticas de Privacidade</Text>
+            {/* A caixa e o texto marcam o aceite; os nomes dos documentos abrem cada um */}
+            <View style={styles.checkContainer}>
+              <TouchableOpacity
+                onPress={alternarAceite}
+                activeOpacity={0.7}
+                hitSlop={8}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: termsAccepted }}
+                accessibilityLabel="Concordo com os Termos de uso e a Política de privacidade"
+              >
+                <View style={[styles.box, termsAccepted && styles.boxChecked]}>
+                  {termsAccepted && <Feather name="check" size={14} color={colors.textWhite} />}
+                </View>
+              </TouchableOpacity>
+              <Text style={styles.checkText} onPress={alternarAceite}>
+                Estou de acordo com os{' '}
+                <Text style={styles.linkBold} onPress={() => router.push('/termos-de-uso')} accessibilityRole="link">
+                  Termos de uso
+                </Text>
+                {' '}e a{' '}
+                <Text
+                  style={styles.linkBold}
+                  onPress={() => router.push('/politica-de-privacidade')}
+                  accessibilityRole="link"
+                >
+                  Política de privacidade
+                </Text>
               </Text>
-            </TouchableOpacity>
+            </View>
 
             <Button 
               title="Cadastrar e continuar" 
