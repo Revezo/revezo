@@ -104,8 +104,8 @@ function TarefaCardItem({
 }) {
   // Mesma regra da Home e dos detalhes: pendente com o prazo vencido
   const atrasada = estaAtrasada(instancia);
-  const fotosNecessarias = 3;
-  const fotosConcluidas = instancia.fotos?.length ?? 0;
+  const fotosConcluidas = instancia.fotos?.filter(Boolean).length ?? 0;
+  const textoFotos = fotosConcluidas === 1 ? '1 foto' : `${fotosConcluidas} fotos`;
   const horarioTexto = formatarHorarioExecucao(instancia);
 
   // Esta aba mostra a semana em andamento: o responsável fica oculto até ela acabar
@@ -154,9 +154,7 @@ function TarefaCardItem({
           <StatusBadgePill status={instancia.status} atrasada={atrasada} />
 
           <View style={styles.fotosContainer}>
-            <Text style={styles.fotosText}>
-              {fotosConcluidas}/{fotosNecessarias} fotos
-            </Text>
+            <Text style={styles.fotosText}>{textoFotos}</Text>
             <AppIcon name="arrowRight" size={13} color={colors.primary} strokeWidth={2.6} />
           </View>
         </View>

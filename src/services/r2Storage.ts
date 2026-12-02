@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import CryptoJS from 'crypto-js';
 import { Platform } from 'react-native';
 
@@ -190,9 +191,99 @@ export interface UploadFotoParametros {
   indice: number; // 0, 1 ou 2
 }
 
+interface OpcoesCompressao {
+  maxDimensao: number;
+  qualidadeInicial: number;
+  tamanhoAlvoBytes: number;
+}
+
+const COMPRESSAO_COMPROVACAO: OpcoesCompressao = {
+  maxDimensao: 1600,
+  qualidadeInicial: 0.72,
+  tamanhoAlvoBytes: 500 * 1024, // 500 KB
+};
+
+const COMPRESSAO_PERFIL: OpcoesCompressao = {
+  maxDimensao: 800,
+  qualidadeInicial: 0.75,
+  tamanhoAlvoBytes: 250 * 1024, // 250 KB
+};
+
+async function medirTamanhoArquivoBytes(uri: string): Promise<number | null> {
+  try {
+    if (Platform.OS !== 'web') {
+      const info = await FileSystem.getInfoAsync(uri);
+      return info.exists ? info.size : null;
+    }
+    const resposta = await fetch(uri);
+    const blob = await resposta.blob();
+    return blob.size;
+  } catch {
+    return null;
+  }
+}
+
+async function gerarJpegComprimido(
+  uri: string,
+  maxDimensao: number,
+  qualidade: number,
+): Promise<string> {
+  const contexto = ImageManipulator.manipulate(uri, {
+    maxWidth: maxDimensao,
+    maxHeight: maxDimensao,
+  });
+  let imagem: Awaited<ReturnType<typeof contexto.renderAsync>> | null = null;
+  try {
+    imagem = await contexto.renderAsync();
+    const salva = await imagem.saveAsync({
+      format: SaveFormat.JPEG,
+      compress: qualidade,
+    });
+    return salva.uri;
+  } finally {
+    imagem?.release();
+    contexto.release();
+  }
+}
+
+/**
+ * Redimensiona e comprime a imagem em JPEG antes do envio para o R2.
+ * Se após a primeira passada o arquivo ainda exceder o limite-alvo, aplica uma segunda passada mais leve.
+ */
+async function comprimirImagemParaEnvio(
+  localUri: string,
+  opcoes: OpcoesCompressao,
+): Promise<{ uri: string; ehTemporaria: boolean }> {
+  try {
+    const primeiraUri = await gerarJpegComprimido(
+      localUri,
+      opcoes.maxDimensao,
+      opcoes.qualidadeInicial,
+    );
+    const tamanhoBytes = await medirTamanhoArquivoBytes(primeiraUri);
+
+    if (tamanhoBytes === null || tamanhoBytes <= opcoes.tamanhoAlvoBytes) {
+      return { uri: primeiraUri, ehTemporaria: true };
+    }
+
+    const dimensaoReduzida = Math.round(opcoes.maxDimensao * 0.75);
+    const qualidadeReduzida = Math.max(0.45, opcoes.qualidadeInicial - 0.22);
+    const segundaUri = await gerarJpegComprimido(primeiraUri, dimensaoReduzida, qualidadeReduzida);
+
+    if (Platform.OS !== 'web' && primeiraUri !== localUri && primeiraUri !== segundaUri) {
+      FileSystem.deleteAsync(primeiraUri, { idempotent: true }).catch(() => {});
+    }
+
+    return { uri: segundaUri, ehTemporaria: true };
+  } catch (erro) {
+    console.warn('Falha ao comprimir imagem antes do envio, usando arquivo original:', erro);
+    return { uri: localUri, ehTemporaria: false };
+  }
+}
+
 /**
  * Faz o upload nativo de uma foto local para o Cloudflare R2 usando URL pré-assinada S3.
- * Usa FileSystem.uploadAsync no Android/iOS (evita problemas com React Native Blob) e fetch no Web.
+ * Comprime/redimensiona a imagem antes do envio; usa FileSystem.uploadAsync no Android/iOS e fetch no Web.
  */
 export async function uploadFotoComprovacao(
   localUri: string,
@@ -201,7 +292,7 @@ export async function uploadFotoComprovacao(
   const idIdentificador = params.instanciaId || params.tarefaId || 'geral';
   const timestamp = Date.now();
   const key = `tarefas/${idIdentificador}/foto_${params.indice}_${timestamp}.jpg`;
-  return enviarImagemParaR2(localUri, key);
+  return enviarImagemParaR2(localUri, key, COMPRESSAO_COMPROVACAO);
 }
 
 /**
@@ -213,7 +304,7 @@ export async function uploadFotoPerfil(
   localUri: string,
 ): Promise<{ key: string; url: string }> {
   const key = `perfis/${uid}/foto_${Date.now()}.jpg`;
-  return enviarImagemParaR2(localUri, key);
+  return enviarImagemParaR2(localUri, key, COMPRESSAO_PERFIL);
 }
 
 /**
@@ -229,50 +320,61 @@ export async function apagarObjetoR2(key: string): Promise<void> {
   cacheUrlsAssinadas.delete(key);
 }
 
-/** Sobe uma imagem JPEG local para a chave informada e já deixa a URL de leitura no cache. */
+/** Comprime e sobe uma imagem JPEG local para a chave informada, já deixando a URL de leitura no cache. */
 async function enviarImagemParaR2(
   localUri: string,
   key: string,
+  opcoesCompressao: OpcoesCompressao,
 ): Promise<{ key: string; url: string }> {
   const contentType = 'image/jpeg';
+  const { uri: uriParaEnviar, ehTemporaria } = await comprimirImagemParaEnvio(
+    localUri,
+    opcoesCompressao,
+  );
 
   // 1. Gera URL pré-assinada de PUT
   const presignedPutUrl = gerarUrlPresignadaPut(key, contentType, 3600);
 
-  // 2. Upload nativo via FileSystem no iOS e Android (stream direto de arquivo binário)
-  if (Platform.OS !== 'web' && FileSystem && typeof FileSystem.uploadAsync === 'function') {
-    const uploadResult = await FileSystem.uploadAsync(presignedPutUrl, localUri, {
-      httpMethod: 'PUT',
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: {
-        'Content-Type': contentType,
-      },
-    });
+  try {
+    // 2. Upload nativo via FileSystem no iOS e Android (stream direto de arquivo binário)
+    if (Platform.OS !== 'web' && FileSystem && typeof FileSystem.uploadAsync === 'function') {
+      const uploadResult = await FileSystem.uploadAsync(presignedPutUrl, uriParaEnviar, {
+        httpMethod: 'PUT',
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+        headers: {
+          'Content-Type': contentType,
+        },
+      });
 
-    if (uploadResult.status < 200 || uploadResult.status >= 300) {
-      throw new Error(
-        `Falha no upload para o Cloudflare R2: status ${uploadResult.status}. ${uploadResult.body}`,
-      );
+      if (uploadResult.status < 200 || uploadResult.status >= 300) {
+        throw new Error(
+          `Falha no upload para o Cloudflare R2: status ${uploadResult.status}. ${uploadResult.body}`,
+        );
+      }
+    } else {
+      // Fallback para Web
+      const localFileResponse = await fetch(uriParaEnviar);
+      const blob = await localFileResponse.blob();
+
+      const uploadResponse = await fetch(presignedPutUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': contentType,
+        },
+        body: blob,
+      });
+
+      if (!uploadResponse.ok) {
+        const errorText = await uploadResponse.text().catch(() => '');
+        throw new Error(
+          `Falha no upload para o Cloudflare R2: status ${uploadResponse.status} ` +
+            `${uploadResponse.statusText}. ${errorText}`,
+        );
+      }
     }
-  } else {
-    // Fallback para Web
-    const localFileResponse = await fetch(localUri);
-    const blob = await localFileResponse.blob();
-
-    const uploadResponse = await fetch(presignedPutUrl, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': contentType,
-      },
-      body: blob,
-    });
-
-    if (!uploadResponse.ok) {
-      const errorText = await uploadResponse.text().catch(() => '');
-      throw new Error(
-        `Falha no upload para o Cloudflare R2: status ${uploadResponse.status} ` +
-          `${uploadResponse.statusText}. ${errorText}`,
-      );
+  } finally {
+    if (ehTemporaria && Platform.OS !== 'web' && uriParaEnviar !== localUri) {
+      FileSystem.deleteAsync(uriParaEnviar, { idempotent: true }).catch(() => {});
     }
   }
 
