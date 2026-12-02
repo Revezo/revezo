@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -31,10 +32,9 @@ export default function SobreAppScreen() {
       </View>
 
       <Grupo>
-        <Linha primeira titulo="Termos de uso" />
-        <Linha titulo="Política de privacidade" />
-        <Linha titulo="Licenças de código aberto" />
-        <Linha titulo="Enviar feedback" />
+        <Linha primeira titulo="Termos de uso" onPress={() => router.push('/termos-de-uso')} />
+        <Linha titulo="Política de privacidade" onPress={() => router.push('/politica-de-privacidade')} />
+        <Linha titulo="Licenças de código aberto" onPress={() => router.push('/licencas')} />
       </Grupo>
 
       <Text style={styles.copyright}>© {ANO} Revezo</Text>
