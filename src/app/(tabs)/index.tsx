@@ -27,9 +27,6 @@ import { DIAS_DOS_PONTOS, estaAtrasada, saudacao, venceNoDiaPrevisto } from '@/s
 import { InstanciaTarefa } from '@/types/ciclo';
 import { DIAS_SEMANA, descreverDiaDoSorteio, proximoSorteio } from '@/types/tarefa';
 
-/** Fotos de comprovação pedidas para concluir uma tarefa. */
-const FOTOS_NECESSARIAS = 3;
-
 function diaMes(d: Date): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
@@ -329,8 +326,8 @@ export default function HomeScreen() {
                 {listaDoDia.map((tarefa) => {
                   const concluida = isTarefaConcluida(tarefa);
                   const atrasada = estaAtrasada(tarefa, agora);
-                  const necessarias = FOTOS_NECESSARIAS;
                   const concluidasFotos = tarefa.fotos.filter(Boolean).length;
+                  const textoFotos = concluidasFotos === 1 ? '1 foto' : `${concluidasFotos} fotos`;
                   const meta = visualDaTarefa(tarefa.tarefaNome);
 
                   const tileBg =
@@ -433,13 +430,13 @@ export default function HomeScreen() {
                             <View style={styles.photosBtnInner}>
                               <AppIcon name="check" size={14} color={colors.greenFg} strokeWidth={2.8} />
                               <Text style={[styles.photosBtnText, { color: colors.greenFg }]}>
-                                {concluidasFotos}/{necessarias} fotos
+                                {textoFotos}
                               </Text>
                             </View>
                           ) : (
                             <View style={styles.photosBtnInner}>
                               <Text style={[styles.photosBtnText, { color: colors.primaryInk }]}>
-                                {concluidasFotos}/{necessarias} fotos
+                                {textoFotos}
                               </Text>
                               <AppIcon name="arrowRight" size={14} color={colors.primaryInk} strokeWidth={2.4} />
                             </View>

@@ -25,6 +25,7 @@ export const COMPONENTES: Componente[] = [
   { nome: "@expo-google-fonts/manrope", versao: "0.4.2", licenca: "MIT", copyright: "Copyright (c) 2020 Expo" },
   { nome: "@expo-google-fonts/sora", versao: "0.4.2", licenca: "MIT", copyright: "Copyright (c) 2020 Expo" },
   { nome: "expo-image", versao: "58.0.18", licenca: "MIT", copyright: "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)" },
+  { nome: "expo-image-manipulator", versao: "58.0.16", licenca: "MIT", copyright: "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)" },
   { nome: "expo-image-picker", versao: "58.0.10", licenca: "MIT", copyright: "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)" },
   { nome: "expo-linear-gradient", versao: "58.0.4", licenca: "MIT", copyright: "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)" },
   { nome: "expo-linking", versao: "58.0.17", licenca: "MIT", copyright: "Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)" },
