@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { compartilharCodigoConvite, copiarCodigoConvite } from '@/components/convite/acoesConvite';
 import { AppIcon } from '@/components/ui/Icons';
@@ -8,6 +8,7 @@ import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador, gerarNovoCodigoConvite } from '@/services/moradia';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const PASSOS = [
   'Envie o código para quem vai morar com você',
@@ -43,7 +44,7 @@ export default function ConviteMoradiaScreen() {
   }, [moradiaId]);
 
   const gerarNovo = () => {
-    Alert.alert('Gerar novo código', 'O código atual deixa de funcionar. Quem já entrou continua na moradia.', [
+    Dialogo.alert('Gerar novo código', 'O código atual deixa de funcionar. Quem já entrou continua na moradia.', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Gerar',
@@ -54,7 +55,7 @@ export default function ConviteMoradiaScreen() {
             const codigo = await gerarNovoCodigoConvite(perfil);
             setMoradia((atual) => (atual ? { ...atual, codigo } : atual));
           } catch (e) {
-            Alert.alert('Não foi possível gerar', e instanceof Error ? e.message : 'Tente novamente.');
+            Dialogo.alert('Não foi possível gerar', e instanceof Error ? e.message : 'Tente novamente.');
           } finally {
             setGerando(false);
           }

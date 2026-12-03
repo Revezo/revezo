@@ -1,12 +1,13 @@
 import { sendPasswordResetEmail } from 'firebase/auth';
 import React from 'react';
-import { Alert } from 'react-native';
+
 
 import { Grupo, Linha, RotuloGrupo } from '@/components/ui/ListaAgrupada';
 import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
 import { usePreferencias } from '@/services/preferencias';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function ConfiguracoesScreen() {
   const { usuario } = useSessao();
@@ -15,16 +16,16 @@ export default function ConfiguracoesScreen() {
   const alterarSenha = () => {
     const email = usuario?.email;
     if (!email) return;
-    Alert.alert('Alterar senha', `Vamos enviar um link para ${email} para você criar uma nova senha.`, [
+    Dialogo.alert('Alterar senha', `Vamos enviar um link para ${email} para você criar uma nova senha.`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Enviar link',
         onPress: async () => {
           try {
             await sendPasswordResetEmail(auth, email);
-            Alert.alert('Link enviado', 'Confira sua caixa de entrada e o spam.');
+            Dialogo.alert('Link enviado', 'Confira sua caixa de entrada e o spam.');
           } catch {
-            Alert.alert('Erro', 'Não foi possível enviar o link agora. Tente novamente.');
+            Dialogo.alert('Erro', 'Não foi possível enviar o link agora. Tente novamente.');
           }
         },
       },
@@ -39,7 +40,7 @@ export default function ConfiguracoesScreen() {
           icone="globe"
           titulo="Idioma"
           valor="Português (Brasil)"
-          onPress={() => Alert.alert('Idioma', 'Por enquanto o Revezo está disponível só em português.')}
+          onPress={() => Dialogo.alert('Idioma', 'Por enquanto o Revezo está disponível só em português.')}
         />
         <Linha
           icone="clock"

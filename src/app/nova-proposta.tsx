@@ -3,7 +3,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   ScrollView,
@@ -28,6 +27,7 @@ import {
   TarefasElegiveisTroca,
 } from '@/services/trocas';
 import { InstanciaTarefa } from '@/types/ciclo';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 type CampoModal = 'propria' | 'outra' | null;
 
@@ -118,7 +118,7 @@ export default function NovaPropostaScreen() {
         },
       });
     } catch (erro: any) {
-      Alert.alert(
+      Dialogo.alert(
         'Não foi possível enviar',
         erro?.message || 'Verifique as tarefas escolhidas e tente novamente.',
       );
@@ -142,8 +142,6 @@ export default function NovaPropostaScreen() {
           title="Nova Proposta"
           onBack={() => (router.canGoBack() ? router.back() : router.dismissTo('/trocas'))}
         />
-
-        <Text style={styles.heading}>Criar Proposta de Troca</Text>
 
         {carregandoDados ? (
           <ActivityIndicator color={colors.primary} style={styles.loader} />
@@ -185,19 +183,18 @@ export default function NovaPropostaScreen() {
               <Feather name="chevron-down" size={18} color="#7B8BA3" />
             </TouchableOpacity>
 
-            {/* Campo 3: Responsável oculto */}
-            <Text style={styles.fieldLabel}>RESPONSÁVEL PELA TAREFA</Text>
-            <View style={styles.readonlyCard}>
-              <Text style={styles.selectText}>Usuário oculto</Text>
-            </View>
-
-            {/* Anonimato garantido */}
-            <Text style={styles.fieldLabel}>ANONIMATO GARANTIDO</Text>
-            <View style={styles.anonymityCard}>
-              <Text style={styles.anonymityText}>
-                Esta proposta será enviada ao responsável oculto da tarefa desejada.{'\n'}
-                As identidades permanecem ocultas em todas as etapas do fluxo.
-              </Text>
+            {/* Aviso (não é campo): quem recebe a proposta continua anônimo */}
+            <View style={styles.anonymityNote}>
+              <View style={styles.anonymityIcon}>
+                <Feather name="eye-off" size={18} color={colors.blueFg} />
+              </View>
+              <View style={styles.anonymityBody}>
+                <Text style={styles.anonymityTitle}>Responsável oculto</Text>
+                <Text style={styles.anonymityText}>
+                  A proposta vai para quem está com a tarefa desejada, sem revelar quem é. As identidades
+                  ficam ocultas em todas as etapas da troca.
+                </Text>
+              </View>
             </View>
 
             <TouchableOpacity
@@ -299,12 +296,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 130,
   },
-  heading: {
-    fontFamily: 'Sora-ExtraBold',
-    fontSize: 22,
-    color: colors.textDark,
-    marginBottom: 22,
-  },
   loader: {
     marginTop: 40,
   },
@@ -329,16 +320,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     gap: 10,
   },
-  readonlyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingHorizontal: 18,
-    height: 54,
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
   selectText: {
     fontFamily: 'Manrope-SemiBold',
     fontSize: 15,
@@ -348,19 +329,38 @@ const styles = StyleSheet.create({
   selectPlaceholder: {
     color: '#8A98AC',
   },
-  anonymityCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 18,
+  anonymityNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginTop: 4,
     marginBottom: 24,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: colors.blueBg,
+  },
+  anonymityIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  anonymityBody: {
+    flex: 1,
+    gap: 3,
+  },
+  anonymityTitle: {
+    fontFamily: 'Manrope-Bold',
+    fontSize: 14,
+    color: colors.blueFg,
   },
   anonymityText: {
     fontFamily: 'Manrope-SemiBold',
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.textDark,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
   },
   submitBtn: {
     height: 54,

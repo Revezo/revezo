@@ -4,10 +4,11 @@
  */
 
 import React from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { AppIcon, IconName } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export type Tom = 'blue' | 'green' | 'amber' | 'violet' | 'coral';
 
@@ -21,7 +22,7 @@ const CORES_DO_TOM: Record<Tom, { bg: string; fg: string }> = {
 
 /** Aviso para as opções que ainda serão desenvolvidas. */
 export function avisarEmBreve(titulo: string) {
-  Alert.alert(titulo, 'Esta funcionalidade será disponibilizada em breve.');
+  Dialogo.alert(titulo, 'Esta funcionalidade será disponibilizada em breve.');
 }
 
 export function Tile({ icone, tom }: { icone: IconName; tom: Tom }) {

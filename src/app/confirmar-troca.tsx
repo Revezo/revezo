@@ -3,7 +3,6 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +16,7 @@ import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { aceitarTroca, buscarTrocaPorId } from '@/services/trocas';
 import { PropostaTroca } from '@/types/troca';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function ConfirmarTrocaScreen() {
   const insets = useSafeAreaInsets();
@@ -69,7 +69,7 @@ export default function ConfirmarTrocaScreen() {
         },
       });
     } catch (erro: any) {
-      Alert.alert(
+      Dialogo.alert(
         'Não foi possível aceitar',
         erro?.message || 'Ocorreu um erro ao confirmar a troca.',
       );

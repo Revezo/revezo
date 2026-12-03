@@ -2,7 +2,6 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarTrocaPorId, recusarTroca } from '@/services/trocas';
 import { MOTIVOS_RECUSA_NEUTROS, PropostaTroca } from '@/types/troca';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function RecusarTrocaScreen() {
   const insets = useSafeAreaInsets();
@@ -63,7 +63,7 @@ export default function RecusarTrocaScreen() {
       await recusarTroca(proposta.id, perfil.uid, motivoSelecionado);
       router.dismissTo('/trocas');
     } catch (erro: any) {
-      Alert.alert(
+      Dialogo.alert(
         'Não foi possível recusar',
         erro?.message || 'Ocorreu um erro ao recusar a proposta.',
       );

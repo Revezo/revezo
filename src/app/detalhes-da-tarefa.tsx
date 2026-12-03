@@ -17,7 +17,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   ScrollView,
   StyleSheet,
@@ -50,6 +49,7 @@ import { cancelarTrocasPendentesDaInstancia } from '../services/trocas';
 import { concluidaNoPrazo, estaAtrasada } from '../services/painel';
 import { InstanciaTarefa, StatusInstancia } from '../types/ciclo';
 import { DESCRICAO_PADRAO, Tarefa, formatarDataHora } from '../types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const MAX_FOTOS = 3;
 const ESCALA_MINIMA_ZOOM = 1;
@@ -387,7 +387,7 @@ export default function DetalhesDaTarefaScreen() {
     try {
       const permissao = await ImagePicker.requestCameraPermissionsAsync();
       if (!permissao.granted) {
-        Alert.alert(
+        Dialogo.alert(
           'Permissão necessária',
           'É necessário permitir o acesso à câmera para tirar fotos de comprovação.',
         );
@@ -470,7 +470,7 @@ export default function DetalhesDaTarefaScreen() {
         return copia;
       });
       console.error('Erro no upload de foto para R2:', err);
-      Alert.alert(
+      Dialogo.alert(
         'Erro ao enviar foto',
         err?.message || 'Falha ao salvar a imagem no Cloudflare R2.',
       );
@@ -487,24 +487,28 @@ export default function DetalhesDaTarefaScreen() {
     if (!instancia || !ehUsuarioAssociado || instancia.status === 'concluida') return;
     if (enviando || removendoFotoIndice !== null) return;
 
+    // As fotos ficam sempre juntas à esquerda: tirar uma puxa as seguintes para o lugar dela
     const removerSlotVisualLocal = (lista: (string | null)[]) => {
       const copia = [...lista];
-      if (indice > 0) {
-        copia.splice(indice, 1);
-        while (copia.length < MAX_FOTOS) copia.push(null);
-      } else {
-        copia[0] = null;
-      }
+      copia.splice(indice, 1);
+      while (copia.length < MAX_FOTOS) copia.push(null);
       return copia;
     };
+
+    // Depois de tirar uma foto: as que sobraram + um quadradinho vazio (sem foto, só o primeiro)
+    const ajustarSlots = (fotosRestantes: number) =>
+      setSlotsVisiveis(Math.min(MAX_FOTOS, fotosRestantes + 1));
 
     // Caso 1: foto ainda sendo enviada (armazenada localmente) -> cancela envio sem gravar
     if (enviandoFotoIndice === indice) {
       uploadAtivoIdRef.current = null;
       setEnviandoFotoIndice(null);
-      setFotosUriLocais(removerSlotVisualLocal);
-      if (indice > 0 && !instancia.fotos?.[indice]) {
-        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
+      if (instancia.fotos?.[indice]) {
+        // Era a troca de uma foto já enviada: a antiga continua no lugar
+        setFotosUriLocais((lista) => lista.map((uri, i) => (i === indice ? null : uri)));
+      } else {
+        setFotosUriLocais(removerSlotVisualLocal);
+        ajustarSlots((instancia.fotos || []).filter(Boolean).length);
       }
       return;
     }
@@ -514,11 +518,7 @@ export default function DetalhesDaTarefaScreen() {
     if (!fotoKey) return;
 
     const novasFotos = [...(instancia.fotos || [])];
-    if (indice > 0) {
-      novasFotos.splice(indice, 1);
-    } else if (novasFotos.length > 0) {
-      novasFotos[0] = '';
-    }
+    novasFotos.splice(indice, 1);
     while (novasFotos.length > 0 && !novasFotos[novasFotos.length - 1]) {
       novasFotos.pop();
     }
@@ -528,15 +528,13 @@ export default function DetalhesDaTarefaScreen() {
       await salvarFotosInstancia(instancia.id, novasFotos);
       setInstancia((prev) => (prev ? { ...prev, fotos: novasFotos } : null));
       setFotosUriLocais(removerSlotVisualLocal);
-      if (indice > 0) {
-        setSlotsVisiveis((prev) => Math.max(1, prev - 1));
-      }
+      ajustarSlots(novasFotos.filter(Boolean).length);
       await apagarObjetoR2(fotoKey).catch((erro) =>
         console.warn('Não foi possível apagar a foto do R2:', erro),
       );
     } catch (err: any) {
       console.error('Erro ao remover foto:', err);
-      Alert.alert(
+      Dialogo.alert(
         'Erro ao remover foto',
         err?.message || 'Não foi possível remover a foto agora.',
       );
@@ -564,7 +562,7 @@ export default function DetalhesDaTarefaScreen() {
 
     // Sem foto e não é o morador responsável: apenas o responsável pode enviar
     if (!ehUsuarioAssociado) {
-      Alert.alert(
+      Dialogo.alert(
         'Acesso restrito',
         'Apenas o morador responsável pode enviar ou alterar fotos desta tarefa.',
       );
@@ -582,7 +580,7 @@ export default function DetalhesDaTarefaScreen() {
     if (!ehUsuarioAssociado || statusAtual === 'concluida') return;
     if (enviandoFotoIndice !== null || removendoFotoIndice !== null) return;
 
-    Alert.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
+    Dialogo.alert(`Substituir Foto ${indice + 1}`, 'A foto atual será trocada por uma nova, tirada agora.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Tirar nova foto', onPress: () => capturarFoto(indice) },
     ]);
@@ -593,16 +591,16 @@ export default function DetalhesDaTarefaScreen() {
     if (!instancia) return;
 
     if (instancia.status === 'concluida') {
-      Alert.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
+      Dialogo.alert('Tarefa Finalizada', 'Esta tarefa já foi concluída anteriormente.');
       return;
     }
 
     if (fotosConcluidas < FOTOS_MINIMAS_PARA_FINALIZAR) {
-      Alert.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
+      Dialogo.alert('Falta a foto', 'Envie pelo menos uma foto de comprovação para finalizar a tarefa.');
       return;
     }
 
-    Alert.alert(
+    Dialogo.alert(
       'Finalizar Tarefa',
       'Deseja registrar e marcar esta tarefa como finalizada?',
       [
@@ -625,7 +623,7 @@ export default function DetalhesDaTarefaScreen() {
                 console.warn('Não foi possível cancelar as trocas pendentes da tarefa:', erro),
               );
               setInstancia((prev) => (prev ? { ...prev, status: 'concluida', fotos: fotosAtuaisFinal } : null));
-              Alert.alert('Sucesso!', mensagemSucesso, [
+              Dialogo.alert('Sucesso!', mensagemSucesso, [
                 {
                   text: 'OK',
                   onPress: () => {
@@ -634,7 +632,7 @@ export default function DetalhesDaTarefaScreen() {
                 },
               ]);
             } catch (err: any) {
-              Alert.alert('Erro ao finalizar tarefa', err?.message || 'Tente novamente.');
+              Dialogo.alert('Erro ao finalizar tarefa', err?.message || 'Tente novamente.');
             } finally {
               setEnviando(false);
             }
@@ -1156,7 +1154,7 @@ const styles = StyleSheet.create({
   fotosGrid: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     gap: 12,
     marginBottom: 16,
   },

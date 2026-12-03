@@ -3,7 +3,6 @@ import { Redirect, router } from 'expo-router';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +20,7 @@ import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { atualizarNomeEApelido, solicitarTrocaDeEmail } from '@/services/perfil';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Campo do formulário
@@ -101,7 +101,7 @@ export default function MeuPerfilScreen() {
       }
       if (emailMudou) {
         await solicitarTrocaDeEmail(usuario, email);
-        Alert.alert(
+        Dialogo.alert(
           'Confirme seu novo e-mail',
           `Enviamos um link de confirmação para ${email.trim()}. ` +
             'O e-mail da conta só muda depois que você abrir o link.',

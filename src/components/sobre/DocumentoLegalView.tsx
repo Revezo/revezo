@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     color: colors.textDark,
   },
   paragrafo: {
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 14,
     lineHeight: 21,
     color: colors.textMuted,

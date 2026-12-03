@@ -3,7 +3,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   NativeScrollEvent,
   NativeSyntheticEvent,
   RefreshControl,
@@ -29,6 +28,7 @@ import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { listarTrocasDoUsuario } from '@/services/trocas';
 import { PropostaTroca, StatusTroca } from '@/types/troca';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Cards
@@ -258,7 +258,7 @@ export default function TrocasScreen() {
           title="Trocas"
           onBack={voltar}
           onHelp={() =>
-            Alert.alert(
+            Dialogo.alert(
               'Trocas Cegas',
               'Você pode propor trocar uma tarefa sua pendente por outra do ciclo atual. ' +
                 'As identidades dos moradores permanecem ocultas em todas as etapas.',
@@ -314,13 +314,6 @@ export default function TrocasScreen() {
             />
           }
         >
-          <View style={styles.infoBanner}>
-            <Feather name="info" size={18} color={colors.primary} style={styles.infoIcon} />
-            <Text style={styles.infoBannerText}>
-              Proposta pendente neste ciclo. As identidades ficam ocultas.
-            </Text>
-          </View>
-
           {!carregado ? (
             <ActivityIndicator color={colors.primary} style={styles.loader} />
           ) : recebidas.length === 0 ? (
@@ -433,29 +426,6 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginTop: 32,
-  },
-
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E8F1FE',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#D6E4FC',
-    gap: 10,
-  },
-  infoIcon: {
-    flexShrink: 0,
-  },
-  infoBannerText: {
-    flex: 1,
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textDark,
   },
 
   // Card comum

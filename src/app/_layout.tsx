@@ -6,6 +6,7 @@ import { Stack } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { TelaCarregando } from '../components/TelaCarregando';
+import { DialogoHost } from '../components/ui/Dialogo';
 import { NavBarGlobal } from '../components/navigation/NavBarGlobal';
 import { colors } from '../constants/theme';
 import { SessaoProvider, useSessao } from '../contexts/SessaoContext';
@@ -35,6 +36,8 @@ function AppNavegacao() {
           <TelaCarregando />
         </View>
       )}
+      {/* Avisos e confirmações (Dialogo.alert) por cima de tudo */}
+      <DialogoHost />
     </View>
   );
 }

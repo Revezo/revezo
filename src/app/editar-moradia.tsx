@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { BotaoPill } from '@/components/onboarding/BotaoPill';
 import { Input } from '@/components/ui/Input';
@@ -8,6 +8,7 @@ import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { atualizarDadosMoradia, buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function EditarMoradiaScreen() {
   const { perfil, recarregarPerfil } = useSessao();
@@ -45,7 +46,7 @@ export default function EditarMoradiaScreen() {
       await recarregarPerfil();
       router.back();
     } catch (e) {
-      Alert.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
+      Dialogo.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
     } finally {
       setSalvando(false);
     }

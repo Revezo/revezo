@@ -11,7 +11,6 @@ import { doc, getDoc } from 'firebase/firestore';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +22,7 @@ import { db } from '../../firebaseConfig';
 import { buscarInstanciasDoCiclo, docParaCiclo, ultimoDiaDoCiclo } from '../../services/ciclos';
 import { estaAtrasada } from '../../services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '../../types/ciclo';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Helpers de datas e dias
@@ -268,7 +268,7 @@ export default function HistoricoCicloDetalheScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Visão Semanal',
                 'Nesta tela você confere as tarefas distribuídas em cada dia da semana e o status de finalização.',
               )

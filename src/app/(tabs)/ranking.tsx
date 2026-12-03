@@ -1,9 +1,8 @@
 import { Feather } from '@expo/vector-icons';
-import { Redirect, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import { AvatarMorador } from '@/components/ui/AvatarMorador';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { carregarRankingMoradia, DadosRanking, MoradorRanking } from '@/services/ranking';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Componentes Visuais
@@ -211,15 +211,22 @@ export default function RankingScreen() {
           />
         }
       >
-        {/* Topbar */}
+        {/* Topbar com botão voltar (como no Ciclo e nas Trocas), título e ajuda */}
         <View style={styles.topbar}>
-          <View style={styles.topbarSpacer} />
+          <TouchableOpacity
+            style={styles.helpBtn}
+            activeOpacity={0.7}
+            onPress={() => router.navigate('/')}
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="arrow-left" size={20} color={colors.textDark} />
+          </TouchableOpacity>
           <Text style={styles.screenTitle}>Ranking</Text>
           <TouchableOpacity
             style={styles.helpBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Pontuação e Ranking',
                 'Cada tarefa concluída no prazo vale o peso dela em pontos. Com atraso, ' +
                   'vale metade do peso (divisão inteira). O pódio compara sua pontuação ' +
@@ -372,10 +379,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 20,
-  },
-  topbarSpacer: {
-    width: 42,
-    height: 42,
   },
   screenTitle: {
     fontFamily: 'Sora-Bold',

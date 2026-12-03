@@ -5,13 +5,14 @@
 
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FolhaDeslizante, FolhaDeslizanteRef } from '@/components/ui/FolhaDeslizante';
 import { AppIcon } from '@/components/ui/Icons';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { MoradiaResumo, alterarMoradiaAtiva, buscarMinhasMoradias } from '@/services/moradia';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 interface CartaoMoradiaProps {
   moradia: MoradiaResumo;
@@ -97,7 +98,7 @@ export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFec
         if (ativo) setMoradias(lista);
       })
       .catch(() => {
-        if (ativo) Alert.alert('Erro', 'Não foi possível carregar suas moradias.');
+        if (ativo) Dialogo.alert('Erro', 'Não foi possível carregar suas moradias.');
       });
     return () => {
       ativo = false;
@@ -112,7 +113,7 @@ export function SeletorMoradias({ visivel, aoFechar }: { visivel: boolean; aoFec
       await recarregarPerfil();
       folha.current?.fechar();
     } catch {
-      Alert.alert('Erro', 'Não foi possível trocar de moradia.');
+      Dialogo.alert('Erro', 'Não foi possível trocar de moradia.');
     } finally {
       setTrocandoId(null);
     }

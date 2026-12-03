@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientHero } from '../components/ui/GradientHero';
@@ -14,6 +14,7 @@ import { LogoRevezo } from '../components/ui/Logo';
 import { colors, Spacing, typography } from '../constants/theme';
 import { useSessao } from '../contexts/SessaoContext';
 import { auth, db } from '../firebaseConfig';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 export default function CadastroScreen() {
   const insets = useSafeAreaInsets();
@@ -34,7 +35,7 @@ export default function CadastroScreen() {
 
   const criarConta = async () => {
     if (senha !== confirmarSenha) {
-      Alert.alert('Erro', 'As senhas não coincidem.');
+      Dialogo.alert('Erro', 'As senhas não coincidem.');
       return;
     }
     setCarregando(true);
@@ -54,7 +55,7 @@ export default function CadastroScreen() {
       }
       // A navegação acontece quando a sessão chega (efeito acima)
     } catch (erro: any) {
-      Alert.alert('Não foi possível criar a conta', erro.message);
+      Dialogo.alert('Não foi possível criar a conta', erro.message);
       setCarregando(false);
     }
   };

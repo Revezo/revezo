@@ -5,7 +5,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -21,6 +20,7 @@ import {
   ultimoDiaDoCiclo,
 } from '../services/ciclos';
 import { Ciclo } from '../types/ciclo';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const MESES_ABREV = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -138,7 +138,7 @@ export default function HistoricoListaScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Histórico de Ciclos',
                 'Veja o progresso e as tarefas de cada semana do mês. ' + 
                 'Toque em um ciclo para ver o detalhamento dia a dia.',

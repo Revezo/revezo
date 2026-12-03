@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IdentidadeMorador } from '@/components/moradores/IdentidadeMorador';
 import { useMembros } from '@/components/moradores/useMembros';
@@ -10,6 +10,7 @@ import { TelaSecundaria } from '@/components/ui/TelaSecundaria';
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { Membro, promoverAdmin, rebaixarAdmin } from '@/services/membros';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 /** Primeiro nome, para caber no botão ("Promover Maria"). */
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0];
@@ -27,7 +28,7 @@ export default function PromocaoAdminScreen() {
 
   const confirmar = () => {
     if (!escolhido) return;
-    Alert.alert(
+    Dialogo.alert(
       `Promover ${escolhido.nome}?`,
       'A pessoa passa a gerenciar tarefas, moradores e a moradia. Você continua como administrador.',
       [
@@ -42,11 +43,11 @@ export default function PromocaoAdminScreen() {
     setPromovendo(true);
     try {
       await promoverAdmin(perfil, escolhido.uid);
-      Alert.alert('Pronto', `${escolhido.nome} agora é administrador da moradia.`);
+      Dialogo.alert('Pronto', `${escolhido.nome} agora é administrador da moradia.`);
       setEscolhido(null);
       recarregar();
     } catch (e) {
-      Alert.alert('Não foi possível promover', e instanceof Error ? e.message : 'Tente novamente.');
+      Dialogo.alert('Não foi possível promover', e instanceof Error ? e.message : 'Tente novamente.');
     } finally {
       setPromovendo(false);
     }
@@ -56,7 +57,7 @@ export default function PromocaoAdminScreen() {
   const podeRebaixar = (membro: Membro) => !!perfil?.ehFundador && !membro.ehFundador;
 
   const confirmarRebaixamento = (membro: Membro) => {
-    Alert.alert(
+    Dialogo.alert(
       `Rebaixar ${membro.nome}?`,
       'A pessoa volta a ser moradora e deixa de gerenciar tarefas, moradores e a moradia. ' +
         'Dá para promovê-la de novo depois.',
@@ -71,11 +72,11 @@ export default function PromocaoAdminScreen() {
     setRebaixandoUid(membro.uid);
     try {
       await rebaixarAdmin(perfil, membro);
-      Alert.alert('Pronto', `${membro.nome} agora é morador da moradia.`);
+      Dialogo.alert('Pronto', `${membro.nome} agora é morador da moradia.`);
       if (escolhido?.uid === membro.uid) setEscolhido(null);
       recarregar();
     } catch (e) {
-      Alert.alert('Não foi possível rebaixar', e instanceof Error ? e.message : 'Tente novamente.');
+      Dialogo.alert('Não foi possível rebaixar', e instanceof Error ? e.message : 'Tente novamente.');
     } finally {
       setRebaixandoUid(null);
     }

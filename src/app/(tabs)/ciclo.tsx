@@ -13,7 +13,6 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -32,6 +31,7 @@ import {
 import { estaAtrasada, venceNoDiaPrevisto } from '@/services/painel';
 import { Ciclo, InstanciaTarefa, StatusInstancia } from '@/types/ciclo';
 import { DIAS_SEMANA } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -284,7 +284,7 @@ export default function CiclosScreen() {
             style={styles.circleBtn}
             activeOpacity={0.7}
             onPress={() =>
-              Alert.alert(
+              Dialogo.alert(
                 'Sobre os Ciclos',
                 'Toda semana o Revezo sorteia as tarefas entre os moradores. Quem recebeu menos ' +
                 'peso nas últimas 4 semanas recebe primeiro, para a carga ficar equilibrada.',

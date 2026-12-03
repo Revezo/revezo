@@ -1,5 +1,6 @@
-import { Alert } from 'react-native';
+
 import { BottomNavTab } from './BottomNavBar';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 /** Abas que já possuem tela própria dentro do grupo `(tabs)`. */
 export const ROTA_DA_ABA: Partial<
@@ -14,7 +15,7 @@ export const ROTA_DA_ABA: Partial<
 
 /** Aviso para as abas que ainda não foram desenvolvidas. */
 export function avisarAbaIndisponivel(tab: BottomNavTab) {
-  Alert.alert(
+  Dialogo.alert(
     tab.charAt(0).toUpperCase() + tab.slice(1),
     'Esta funcionalidade será disponibilizada na próxima etapa.',
   );

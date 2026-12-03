@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useMembros } from '@/components/moradores/useMembros';
 import { irParaHome } from '@/components/navigation/irParaHome';
@@ -8,6 +8,7 @@ import { TelaSecundaria, voltarParaPerfil } from '@/components/ui/TelaSecundaria
 import { colors } from '@/constants/theme';
 import { useSessao } from '@/contexts/SessaoContext';
 import { buscarMoradiaPorId, ehAdministrador, encerrarMoradia, nomeConfere } from '@/services/moradia';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 function Consequencia({ icone, texto, ultima }: { icone: IconName; texto: string; ultima?: boolean }) {
   return (
@@ -48,7 +49,7 @@ export default function EncerrarMoradiaScreen() {
   /** Última chance antes de apagar: o botão da tela só abre esta confirmação. */
   const confirmarEncerramento = () => {
     if (!confirmado) return;
-    Alert.alert(
+    Dialogo.alert(
       'Tem certeza?',
       `${nomeMoradia} será encerrada para todos os moradores. Essa ação não pode ser desfeita.`,
       [
@@ -65,11 +66,11 @@ export default function EncerrarMoradiaScreen() {
       // Sem a moradia, a sessão abre outra moradia do usuário ou a tela de criar/entrar
       await recarregarPerfil();
       irParaHome();
-      Alert.alert('Moradia encerrada', `${nomeMoradia} foi encerrada.`);
+      Dialogo.alert('Moradia encerrada', `${nomeMoradia} foi encerrada.`);
     } catch (e) {
       setEncerrando(false);
       const motivo = e instanceof Error ? e.message : 'Tente novamente.';
-      Alert.alert(
+      Dialogo.alert(
         'Não foi possível encerrar',
         `${motivo} Parte dos dados pode já ter sido apagada; tente de novo para terminar.`,
       );

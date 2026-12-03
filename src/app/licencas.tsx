@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     marginBottom: 8,
     marginLeft: 6,
-    fontFamily: 'Manrope-ExtraBold',
+    fontFamily: 'Manrope-Bold',
     fontSize: 12,
     letterSpacing: 0.8,
     color: colors.textMuted,
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     color: colors.blueFg,
   },
   copyright: {
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 12.5,
     lineHeight: 18,
     color: colors.textMuted,
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   },
   textoLicenca: {
     paddingBottom: 14,
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
     fontSize: 12.5,
     lineHeight: 19,
     color: colors.textMuted,

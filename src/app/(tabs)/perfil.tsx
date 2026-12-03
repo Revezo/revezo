@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvatarPerfilGrande } from '@/components/perfil/AvatarPerfilGrande';
@@ -17,6 +17,7 @@ import { useSessao } from '@/contexts/SessaoContext';
 import { auth } from '@/firebaseConfig';
 import { atualizarInicioSemana, buscarMoradiaPorId, ehAdministrador } from '@/services/moradia';
 import { DiaInicioSemana } from '@/types/tarefa';
+import { Dialogo } from '@/components/ui/Dialogo';
 
 const COR_PERIGO_TEXTO = '#8C3324';
 
@@ -32,8 +33,6 @@ export default function PerfilScreen() {
   const { usuario, perfil, carregando, recarregarPerfil } = useSessao();
   const { trocarFoto, enviando, fotoUrl, folha } = useTrocarFotoPerfil();
 
-  // Ainda local: a persistência da gamificação na moradia virá numa próxima etapa
-  const [gamificacao, setGamificacao] = useState(true);
   // Guarda de qual moradia o código veio, para não mostrar o de outra após trocar de moradia
   const [convite, setConvite] = useState<{ moradiaId: string; codigo: string } | null>(null);
 
@@ -75,29 +74,29 @@ export default function PerfilScreen() {
   // O dia vale para a moradia toda; a semana em andamento continua até o fim
   const escolherInicioSemana = () => {
     if (!perfil) return;
-    Alert.alert(
+    Dialogo.escolher(
       'Início da semana',
       'O sorteio semanal acontece neste dia, às 8h. A troca vale a partir da próxima semana.',
-      [
-        ...(Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
-          text: NOME_DO_DIA[dia],
-          onPress: async () => {
-            if (dia === perfil.inicioSemana) return;
-            try {
-              await atualizarInicioSemana(perfil, dia);
-              await recarregarPerfil();
-            } catch (erro: any) {
-              Alert.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
-            }
-          },
+      {
+        opcoes: (Object.keys(NOME_DO_DIA) as DiaInicioSemana[]).map((dia) => ({
+          valor: dia,
+          rotulo: NOME_DO_DIA[dia],
         })),
-        { text: 'Cancelar', style: 'cancel' as const },
-      ],
+        valorAtual: perfil.inicioSemana,
+        aoConfirmar: async (dia) => {
+          try {
+            await atualizarInicioSemana(perfil, dia as DiaInicioSemana);
+            await recarregarPerfil();
+          } catch (erro: any) {
+            Dialogo.alert('Não foi possível salvar', erro?.message ?? 'Tente novamente.');
+          }
+        },
+      },
     );
   };
 
   const confirmarSaida = () => {
-    Alert.alert('Sair da conta', 'Deseja mesmo sair da sua conta?', [
+    Dialogo.alert('Sair da conta', 'Deseja mesmo sair da sua conta?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: () => signOut(auth) },
     ]);
@@ -106,7 +105,7 @@ export default function PerfilScreen() {
   return (
     <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(48, insets.top + 12) }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(64, insets.top + 28) }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Degradê do topo: anda junto com o scroll, como na Home */}
@@ -242,13 +241,6 @@ export default function PerfilScreen() {
                 valor={NOME_DO_DIA[perfil.inicioSemana]}
                 onPress={escolherInicioSemana}
               />
-              <Linha
-                icone="medal"
-                tom="violet"
-                titulo="Gamificação"
-                subtitulo="Pontuação e ranking"
-                interruptor={{ ligado: gamificacao, aoMudar: setGamificacao }}
-              />
             </Grupo>
 
             <Pressable
@@ -289,7 +281,8 @@ const styles = StyleSheet.create({
   },
   heroBackground: {
     position: 'absolute',
-    top: -400,
+    // Desce junto com o cabeçalho (16 a mais de respiro no topo), mantendo as cores no lugar
+    top: -384,
     left: 0,
     right: 0,
     height: 870,
